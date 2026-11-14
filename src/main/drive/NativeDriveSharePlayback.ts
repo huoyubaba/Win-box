@@ -1,9 +1,13 @@
 import type { PlayResult, Logger } from '../../shared/types';
 import { driveProviderLabel } from '../../shared/driveProvider';
-import { extractBaiduInnerName, extractBaiduSharedFile, extractBaiduShare, isBaiduSharePlay } from '../net/baiduTransfer';
-import { extractEpisodeFid, extractEpisodeName, extractQuarkShare, isQuarkSharePlay } from '../net/quarkTransfer';
+import { extractBaiduSharedFile } from '../net/baiduTransfer';
+import { isQuarkSharePlay } from '../net/quarkTransfer';
 import { extractUcShare, isUcSharePlay } from '../net/ucTransfer';
 import { unsupportedNestedProvider } from '../net/driveDescriptor';
+import { DriveProviderRegistry } from './strategies/PanShareResolverStrategy';
+import { QuarkShareResolverStrategy } from './strategies/QuarkShareResolverStrategy';
+import { UcShareResolverStrategy } from './strategies/UcShareResolverStrategy';
+import { BaiduShareResolverStrategy } from './strategies/BaiduShareResolverStrategy';
 
 export type NativeDriveProvider = 'quark' | 'uc' | 'baidu';
 interface TransferResult {
@@ -47,7 +51,21 @@ export interface NativeDriveSharePorts {
 
 /** Resolves supported native share links before invoking a spider/JVM. */
 export class NativeDriveSharePlayback {
-  constructor(private readonly ports: NativeDriveSharePorts) {}
+  private readonly registry: DriveProviderRegistry;
+
+  constructor(
+    private readonly ports: NativeDriveSharePorts,
+    registry?: DriveProviderRegistry,
+  ) {
+    if (registry) {
+      this.registry = registry;
+    } else {
+      this.registry = new DriveProviderRegistry();
+      this.registry.register(new QuarkShareResolverStrategy());
+      this.registry.register(new UcShareResolverStrategy());
+      this.registry.register(new BaiduShareResolverStrategy());
+    }
+  }
 
   async resolve(id: string, flag: string, fastRecovery = false): Promise<NativeDriveShareOutcome> {
     const failures: Record<NativeDriveProvider, string> = { quark: '', uc: '', baidu: '' };
@@ -105,18 +123,6 @@ export class NativeDriveSharePlayback {
       };
     }
 
-    if (isQuarkSharePlay(id, flag)) {
-      const quark = await this.resolveQuark(id, flag);
-      if (quark.result) return { result: quark.result, failures };
-      failures.quark = quark.failure;
-    }
-
-    if (isUcSharePlay(id)) {
-      const uc = await this.resolveUc(id, flag);
-      if (uc.result) return { result: uc.result, failures };
-      failures.uc = uc.failure;
-    }
-
     if (extractBaiduSharedFile(id)) {
       const misses: string[] = [];
       const result = await this.ports.resolveKnownShareFile(id, flag, 'baidu', id, misses);
@@ -135,11 +141,17 @@ export class NativeDriveSharePlayback {
       };
     }
 
-    // A JSON pan descriptor carries auth state inside the spider and is resolved there.
-    if (isBaiduSharePlay(id) && !this.ports.isBaiduDescriptor(id)) {
-      const baidu = await this.resolveBaidu(id, flag);
-      if (baidu.result) return { result: baidu.result, failures };
-      failures.baidu = baidu.failure;
+    // Iterate across registered strategies for direct share link resolution (OCP compliance)
+    for (const strategy of this.registry.getAll()) {
+      if (strategy.matches(id, flag)) {
+        // A JSON pan descriptor carries auth state inside the spider and is resolved there.
+        if (strategy.provider === 'baidu' && this.ports.isBaiduDescriptor(id)) {
+          continue;
+        }
+        const outcome = await strategy.resolveDirectShare(id, flag, this.ports);
+        if (outcome.result) return { result: outcome.result, failures };
+        failures[strategy.provider] = outcome.failure;
+      }
     }
 
     return { result: null, failures };
@@ -151,107 +163,7 @@ export class NativeDriveSharePlayback {
       || this.ports.isBaiduDescriptor(id)
       || !!extractBaiduSharedFile(id)
       || !!extractUcShare(id, flag)
-      || isUcSharePlay(id)
-      || isQuarkSharePlay(id, flag)
-      || isBaiduSharePlay(id);
-  }
-
-  private async resolveQuark(id: string, flag: string): Promise<{ result: PlayResult | null; failure: string }> {
-    const cookie = this.ports.cookie('quark');
-    if (!cookie) return { result: null, failure: '未绑定夸克账号（Cookie 缺失）' };
-    const share = extractQuarkShare(id, flag);
-    if (!share?.sId) return { result: null, failure: '' };
-    try {
-      const transfer = await this.ports.resolveQuarkShare(share.sId, cookie, {
-        passcode: share.passcode || '',
-        innerFid: extractEpisodeFid(id),
-        innerName: extractEpisodeName(id),
-      });
-      if (transfer.ok && transfer.url) {
-        this.ports.logger.i(`quarkTransfer 直链 ok: ${transfer.url.slice(0, 90)}...`);
-        if (transfer.fid) {
-          this.ports.enqueueCleanup({
-            cookie,
-            pdirFid: transfer.pdirFid || '',
-            dirFid: transfer.pdirFid || '',
-            fid: transfer.fid,
-          });
-        }
-        return { result: this.playResult(flag, transfer), failure: '' };
-      }
-      const reason = transfer.reason || '未知原因';
-      this.ports.logger.w(`quarkTransfer 未成功(${reason})，回退蜘蛛`);
-      return { result: null, failure: reason };
-    } catch (error) {
-      const reason = errorMessage(error);
-      this.ports.logger.w(`quarkTransfer 异常回退: ${reason}`);
-      return { result: null, failure: reason };
-    }
-  }
-
-  private async resolveUc(id: string, flag: string): Promise<{ result: PlayResult | null; failure: string }> {
-    const cookie = this.ports.cookie('uc');
-    const share = extractUcShare(id, flag);
-    if (!cookie) return { result: null, failure: '未绑定 UC 账号（Cookie 缺失）' };
-    if (!share) return { result: null, failure: '' };
-    try {
-      const transfer = await this.ports.resolveUcShare(share.pwdId, share.passcode, cookie, {
-        innerFid: extractEpisodeFid(id),
-        innerName: extractEpisodeName(id),
-      });
-      if (transfer.ok && transfer.url) {
-        this.ports.logger.i(`ucTransfer 直链 ok: ${transfer.url.slice(0, 90)}...`);
-        if (transfer.fid) {
-          this.ports.enqueueCleanup({ provider: 'uc', cookie, pdirFid: transfer.pdirFid || '', fid: transfer.fid });
-        }
-        return { result: this.playResult(flag, transfer), failure: '' };
-      }
-      const reason = transfer.reason || '未知原因';
-      this.ports.logger.w(`ucTransfer 未成功(${reason})，回退蜘蛛`);
-      return { result: null, failure: reason };
-    } catch (error) {
-      const reason = errorMessage(error);
-      this.ports.logger.w(`ucTransfer 异常回退: ${reason}`);
-      return { result: null, failure: reason };
-    }
-  }
-
-  private async resolveBaidu(id: string, flag: string): Promise<{ result: PlayResult | null; failure: string }> {
-    const cookie = this.ports.cookie('baidu');
-    if (!cookie) return { result: null, failure: '未绑定百度账号（Cookie 缺失）' };
-    const share = extractBaiduShare(id);
-    if (!share) return { result: null, failure: '' };
-    try {
-      const transfer = await this.ports.resolveBaiduShare(share.short, share.pwd, cookie, {
-        innerFid: extractEpisodeFid(id),
-        innerName: extractBaiduInnerName(id) || extractEpisodeName(id),
-      });
-      if (transfer.path) {
-        this.ports.enqueueCleanup({ provider: 'baidu', cookie, pdirFid: '', fid: '', path: transfer.path });
-      }
-      if (transfer.ok && transfer.url) {
-        this.ports.logger.i(`baiduTransfer 直链 ok（${transfer.path || ''}）`);
-        return { result: this.playResult(flag, transfer), failure: '' };
-      }
-      const reason = transfer.reason || '未知原因';
-      this.ports.logger.w(`baiduTransfer 未成功(${reason})，回退蜘蛛`);
-      return { result: null, failure: reason };
-    } catch (error) {
-      const reason = errorMessage(error);
-      this.ports.logger.w(`baiduTransfer 异常回退: ${reason}`);
-      return { result: null, failure: reason };
-    }
-  }
-
-  private playResult(flag: string, transfer: TransferResult): PlayResult {
-    return {
-      parse: 0,
-      url: this.ports.wrapUrl(transfer.url, transfer.header || {}),
-      playUrl: '',
-      flag,
-      header: transfer.header || {},
-      jx: 0,
-    };
+      || this.registry.getAll().some((s) => s.matches(id, flag));
   }
 
   private failureResult(flag: string, provider: NativeDriveProvider, reason: string): PlayResult {
@@ -266,8 +178,4 @@ export class NativeDriveSharePlayback {
       message: `${driveProviderLabel(provider)}${provider === 'uc' ? ' 网盘' : '网盘'}取流失败（${reason}）`,
     };
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
