@@ -9,6 +9,7 @@
     "noEmit": true
   },
   "include": [
-    "tests"
+    "tests",
+    "src/renderer/types/**/*.d.ts"
   ]
 }

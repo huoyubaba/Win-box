@@ -24,7 +24,7 @@
     "test:package-app-policy": "node --test --test-isolation=none scripts/package-app-path-policy.check.mjs scripts/package-app-runtime-closure.check.mjs scripts/package-app-size-report.check.mjs scripts/package-locales.check.mjs",
     "check:package-app-runtime-closure": "node scripts/check-package-app-runtime-closure.mjs",
     "test:subscription-import": "node --experimental-strip-types --test --test-isolation=none scripts/verify-subscription-import.check.mjs",
-    "lint": "oxlint --deny-warnings src scripts tests && node scripts/architecture-boundaries.mjs && pnpm run lint:ui",
+    "lint": "oxlint --deny-warnings src scripts tests && node scripts/architecture-boundaries.mjs && node scripts/check-preload-api-parity.mjs && pnpm run lint:ui",
     "lint:ui": "oxlint --react-plugin --react-perf-plugin --deny-warnings src/renderer && oxlint --jsx-a11y-plugin src/renderer",
     "typecheck": "pnpm run typecheck:main && pnpm run typecheck:renderer && pnpm run typecheck:test",
     "typecheck:main": "tsc --noEmit -p tsconfig.json",
@@ -87,7 +87,10 @@
     "undici": "^8.12.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.5",
-    "wait-on": "^9.5.1"
+    "wait-on": "^9.5.1",
+    "danmu.js": "^1.2.1",
+    "xgplayer": "^3.0.27",
+    "xgplayer-hls.js": "^3.0.27"
   },
   "dependencies": {
     "7z-wasm": "1.2.0",

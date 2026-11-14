@@ -456,7 +456,10 @@ const rendererDiscoveryForbiddenInfrastructureImports = new Map([
 ]);
 const rendererDetailDataForbiddenInfrastructureImports = new Map([
   ['renderer/pages/DetailPage.tsx', new Set(['../api/client'])],
+  ['renderer/pages/DetailPageView.tsx', new Set(['../api/client'])],
+  ['renderer/features/detail/useDetailPagePresenter.ts', new Set(['../../api/client', '../../lib/uiMemory'])],
   ['renderer/features/detail/useDetailDataController.ts', new Set(['../../api/client', '../../lib/uiMemory'])],
+  ['renderer/features/detail/useMovieDetailLoader.ts', new Set(['../../api/client', '../../lib/uiMemory'])],
 ]);
 const rendererDetailScrollForbiddenImports = new Map([
   ['renderer/pages/DetailPage.tsx', new Set(['../lib/uiMemory'])],

@@ -1,5 +1,7 @@
 allowBuilds:
+  core-js: true
   electron: true
+  es5-ext: true
   esbuild: true
 minimumReleaseAgeExclude:
   - react-dom@19.3.1
