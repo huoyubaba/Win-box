@@ -244,7 +244,7 @@ function parseHeaderString(text: string): Record<string, unknown> {
 /** parseToJsonArray（TxtSubscribe.java:58）—— 总分发 */
 export function parseToJsonArray(str: string | null | undefined): TxtGroup[] {
   if (str == null) return [];
-  const s = str.trim();
+  let s = str.replace(/^\uFEFF/, '').trim();
   if (s.length === 0) return [];
   // 先尝试整体 JSON 数组
   try {
@@ -252,6 +252,26 @@ export function parseToJsonArray(str: string | null | undefined): TxtGroup[] {
     if (Array.isArray(el)) return normalizeJsonArray(el);
   } catch {
     // swallow，与非 JSON 一致
+  }
+  // 常见 base64 编码的直播源（如 FongMi / TVBox 混淆订阅）自动识别与解码
+  if (!s.startsWith('#EXTM3U') && !s.includes('#genre#') && /^[A-Za-z0-9+/=\r\n]+$/.test(s) && s.length >= 24) {
+    try {
+      const clean = s.replace(/\s+/g, '');
+      const decoded = typeof Buffer !== 'undefined'
+        ? Buffer.from(clean, 'base64').toString('utf-8').trim()
+        : atob(clean).trim();
+      if (decoded.length > 0 && (decoded.startsWith('#EXTM3U') || decoded.includes('#genre#') || decoded.includes(',') || decoded.includes('http'))) {
+        s = decoded;
+        try {
+          const el = JSON.parse(s);
+          if (Array.isArray(el)) return normalizeJsonArray(el);
+        } catch {
+          // 继续走文本/M3U解析
+        }
+      }
+    } catch {
+      // 非有效 base64，按普通文本继续解析
+    }
   }
   if (s.startsWith('#EXTM3U')) return parseM3uToJsonArray(s);
   return parseTxtToJsonArray(s);
@@ -374,20 +394,36 @@ function parseTxtToJsonArray(str: string): TxtGroup[] {
         continue;
       }
       if (line.includes('#genre#')) {
-        const groupName = line.split(',', 2)[0].trim();
+        const groupName = line.split('#genre#')[0].replace(/[,，\s]+$/, '').trim() || DEFAULT_GROUP_NAME;
         currentGroup = findOrCreateGroup(result, groupName);
         pendingMeta = {};
         continue;
       }
-      const split = line.split(',', 2);
-      if (split.length < 2) continue;
+      let split = line.split(',', 2);
+      if (split.length < 2) {
+        // Support space or tab separated entries: "CCTV-1 http://..."
+        const match = line.match(/^([^,\s#]+)[\s\t]+(https?:\/\/.+|rtp:\/\/.+|rtsp:\/\/.+|rtmp:\/\/.+)$/i);
+        if (match) {
+          split = [match[1], match[2]];
+        } else {
+          continue;
+        }
+      }
       if (currentGroup == null) currentGroup = findOrCreateGroup(result, DEFAULT_GROUP_NAME);
       const channel: TxtChannel = {};
       channel.name = split[0].trim();
       mergeMeta(channel, pendingMeta);
       const urls: string[] = [];
       for (const part of split[1].trim().split('#')) {
-        const url = part.trim();
+        let url = part.trim();
+        if (url.includes('|')) {
+          const headerSplit = url.split('|', 2);
+          if (isUrl(headerSplit[0].trim())) {
+            url = headerSplit[0].trim();
+            const headerObj = parseHeaderString(headerSplit[1]);
+            mergeMeta(channel, headerObj);
+          }
+        }
         // ANDROID_QUIRK: txt 多 URL 用 # 切分（不是 $），勿改
         if (isUrl(url) && !containsUrl(urls, url)) urls.push(url);
       }

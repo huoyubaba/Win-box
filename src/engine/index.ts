@@ -16,7 +16,7 @@ export * from './parse/Movie';
 export * from './parse/AbsXml';
 export * from './vod/VodNormalizer';
 export * from './vod/CmsSource';
-export * from './vod/SourceViewModel';
+export * from './vod/SourceGateway';
 export * from './vod/aggSearch';
 export * from './vod/sourceHealth';
 export * from './vod/sourceCircuitBreaker';

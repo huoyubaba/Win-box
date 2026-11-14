@@ -320,11 +320,13 @@ export class SpiderResultNormalizer {
     }
     if (url.startsWith('proxy://')) {
       const rest = url.slice('proxy://'.length);
-      if (rest.startsWith('do=live')) {
-        // 本地直播/代理资源 → 本地代理 HTTP 路由（与安卓同端口同路由 do=live）
+      const handler = new URLSearchParams(rest).get('do') || '';
+      if (['live', 'm3u8', 'Adm3u8', 'ck', 'py'].includes(handler)) {
+        // 已由桌面本地代理实现的协议，统一映射到同源 HTTP 路由。
+        // m3u8/Adm3u8 是 CatVod 清单中继；ck 是 JVM 代理探活；py 是本地脚本桥。
         return { url: `${LOCAL_PROXY_BASE}/proxy?${rest}`, parse: declaredParse ?? 0, header };
       }
-      // 其它 do= 路由桌面版本地代理不识别 → 原样保留 + parse=0 + message 提示
+      // 未实现的 do= 路由不可交给 Chromium 当媒体地址，否则只会黑屏。
       return { url, parse: 0, hint: '该源需要蜘蛛本地代理路由（桌面版未实现）', header };
     }
     return { url, parse: declaredParse ?? 0, header };
