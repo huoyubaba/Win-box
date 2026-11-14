@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { pruneUnusedChromiumLocalePacks } from './package-locales.mjs';
 import { sanitizeSqliteJar } from './sanitize-sqlite-jar.mjs';
 
@@ -16,4 +17,9 @@ export async function sanitizePackagedApp({ buildPath, platform }) {
   if (!jar) throw new Error('Windows package staging is missing sqlite-jdbc-3.53.4.0.jar');
   const result = sanitizeSqliteJar(jar);
   console.log(`SQLite release copy sanitized: kept ${result.kept} entries, removed ${result.removed.length} non-Windows entries`);
+  try {
+    spawnSync('icacls', [buildPath, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/T', '/Q'], { windowsHide: true });
+  } catch {
+    // Non-NTFS or non-Windows environment fallback
+  }
 }
