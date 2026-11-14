@@ -30,8 +30,10 @@ export const IPC = {
   DANMAKU_EMIT_REALTIME: 'danmaku:emitRealtime',
   // TMDB 元数据补全（缺封面/缺简介兜底；凭据内置密文，仅查询通道）
   META_SEARCH: 'meta:search',
-  // ★ 详情页增强（演职员/类型/相关推荐）与发现页榜单（无源默认主页）
+  // ★ 详情页增强（演职员/类型/相关推荐/人物图谱/系列合集）与发现页榜单（无源默认主页）
   META_EXTRA: 'meta:extra',
+  META_PERSON_DETAIL: 'meta:personDetail',
+  META_COLLECTION: 'meta:collection',
   META_DISCOVER: 'meta:discover',
   META_BOARD_PAGE: 'meta:boardPage',
   META_MOVIE_HOT: 'meta:movieHot',
@@ -199,7 +201,6 @@ export const IPC = {
   VOD_REPORT_PLAYBACK_HEALTH: 'vod:reportPlaybackHealth',
   VOD_DEBUG: 'vod:debug',
   LIVE_LOAD: 'live:load',
-  LIVE_GROUPS: 'live:groups',
   /** ★ 2026-09-29 EPG 节目单：按线路取各频道「当前 / 下一档」（XMLTV 拉取+缓存+匹配在主进程） */
   LIVE_EPG: 'live:epg',
   /** ★ 2026-10-18 直播输出模板（内置 2 个 + 插件 `contributes.live.template`；见 SpiderHost.liveTemplates） */
@@ -211,7 +212,6 @@ export const IPC = {
   // 独立播放器窗口
   PLAYER_OPEN: 'player:open',
   PLAYER_SWITCH_EP: 'player:switchEp',
-  PLAYER_GET_INIT: 'player:getInit',
   /** ★ 2026-09-30：播放器窗口渲染层订阅就绪 → 主进程重发缓存的最新 init
    *  （修「新窗口首推与 React 挂载竞态」：`did-finish-load` 发出的 init 可能早于订阅，直接丢） */
   PLAYER_READY: 'player:ready',
@@ -335,4 +335,21 @@ export const IPC = {
   DOWNLOAD_RESUME: 'download:resume',
   DOWNLOAD_CANCEL: 'download:cancel',
   DOWNLOAD_PROGRESS: 'download:progress',
+  // 统一媒体库与连接器 (Personal Media Library & Connectors)
+  MEDIA_LIBRARY_SOURCES_LIST: 'mediaLibrary:sourcesList',
+  MEDIA_LIBRARY_SOURCE_TEST: 'mediaLibrary:sourceTest',
+  MEDIA_LIBRARY_SOURCE_SAVE: 'mediaLibrary:sourceSave',
+  MEDIA_LIBRARY_SOURCE_REMOVE: 'mediaLibrary:sourceRemove',
+  MEDIA_LIBRARY_SCAN_START: 'mediaLibrary:scanStart',
+  MEDIA_LIBRARY_CATALOG_QUERY: 'mediaLibrary:catalogQuery',
+  MEDIA_LIBRARY_WORK_DETAIL: 'mediaLibrary:workDetail',
+  MEDIA_LIBRARY_RESOLVE_PLAYBACK: 'mediaLibrary:resolvePlayback',
+  MEDIA_LIBRARY_REPORT_PROGRESS: 'mediaLibrary:reportProgress',
+  MEDIA_LIBRARY_PICK_DIRECTORY: 'mediaLibrary:pickDirectory',
+  MEDIA_LIBRARY_DIAGNOSTICS_GET: 'mediaLibrary:diagnosticsGet',
+  MEDIA_LIBRARY_CACHE_STATS: 'mediaLibrary:cacheStats',
+  MEDIA_LIBRARY_CACHE_CLEAR: 'mediaLibrary:cacheClear',
+  MEDIA_LIBRARY_SYNC_EXPORT: 'mediaLibrary:syncExport',
+  MEDIA_LIBRARY_SYNC_IMPORT: 'mediaLibrary:syncImport',
+  MEDIA_LIBRARY_COMPATIBILITY_MATRIX: 'mediaLibrary:compatibilityMatrix',
 } as const;

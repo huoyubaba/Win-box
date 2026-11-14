@@ -112,9 +112,12 @@ export interface DanmakuAnime {
 /** 弹幕区域：全屏 / 半屏 / 四分之一屏 */
 export type DanmakuRegion = 'full' | 'half' | 'quarter';
 
-export interface DanmakuSettings {
+/** 弹幕渲染与外观偏好契约 (ISP 隔离)：仅包含影响视图渲染与播放时钟的偏好 */
+export interface DanmakuAppearancePreferences {
   /** 弹幕是否开启 */
   enabled: boolean;
+  /** 弹幕渲染引擎：'danmujs' (字节跳动 CSS3 硬件加速引擎) 或 'canvas' (基础 Canvas 渲染) */
+  engine?: 'danmujs' | 'canvas';
   /** 弹幕区域 */
   region: DanmakuRegion;
   /** 字号（px） */
@@ -127,17 +130,33 @@ export interface DanmakuSettings {
   speed: number;
   /** 时间偏移（秒，正=弹幕提前，应对与片源时间轴偏差） */
   offset: number;
-  /** 弹幕接口列表（默认仅「炊烟袅袅」启用；面板可逐个开关 + 追加自定义） */
+}
+
+/** 弹幕网络源配置契约 (ISP 隔离)：仅包含弹幕 API 端点与网络管理配置 */
+export interface DanmakuSourceConfiguration {
+  /** 弹幕接口列表（默认仅内置高可用源激活；面板可逐个开关 + 追加自定义） */
   endpoints: DanmakuApiEndpoint[];
 }
 
-export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {
+/** 综合弹幕系统配置：由外观偏好契约与网络源配置契约组合而成 (ISP) */
+export interface DanmakuSettings extends DanmakuAppearancePreferences, DanmakuSourceConfiguration {}
+
+export const DEFAULT_DANMAKU_APPEARANCE_PREFERENCES: DanmakuAppearancePreferences = {
   enabled: true,
+  engine: 'danmujs',
   region: 'full',
   fontSize: 24,
   opacity: 0.85,
   density: 1,
   speed: 110,
   offset: 0,
+};
+
+export const DEFAULT_DANMAKU_SOURCE_CONFIGURATION: DanmakuSourceConfiguration = {
   endpoints: defaultDanmakuEndpoints(),
+};
+
+export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {
+  ...DEFAULT_DANMAKU_APPEARANCE_PREFERENCES,
+  ...DEFAULT_DANMAKU_SOURCE_CONFIGURATION,
 };
