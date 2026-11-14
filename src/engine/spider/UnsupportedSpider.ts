@@ -19,6 +19,18 @@ export class UnsupportedSpider extends Spider {
     this.message = message;
   }
 
+  override isSupported(): boolean {
+    return false;
+  }
+
+  override getSupportStatus(): { supported: boolean; reason: string; message: string } {
+    return {
+      supported: false,
+      reason: this.reason,
+      message: this.message,
+    };
+  }
+
   /** 统一抛错：code 由 reason 推导，message 优先用调用方传入的人读文案 */
   private unsupported(method: string): never {
     const code = sourceProblemCodeForReason(this.reason);
@@ -29,28 +41,41 @@ export class UnsupportedSpider extends Spider {
     );
   }
 
-  homeContent(_filter: boolean): never {
+  /** 安全结果获取器 (Result Pattern 扩展)，便于不期望捕获异常的调用方 */
+  safeExecute(_method: string): { ok: false; error: SourceProblemError } {
+    const code = sourceProblemCodeForReason(this.reason);
+    const fallback = sourceProblemTextForReason(this.reason);
+    return {
+      ok: false,
+      error: new SourceProblemError(
+        code,
+        this.message || fallback || `spider:${this.siteKey} 不支持（${this.reason}）`,
+      ),
+    };
+  }
+
+  override homeContent(_filter: boolean): string {
     return this.unsupported('homeContent');
   }
-  homeVideoContent(): never {
+  override homeVideoContent(): string {
     return this.unsupported('homeVideoContent');
   }
-  categoryContent(_tid: string, _pg: string, _filter: boolean, _extend: Record<string, string>): never {
+  override categoryContent(_tid: string, _pg: string, _filter: boolean, _extend: Record<string, string>): string {
     return this.unsupported('categoryContent');
   }
-  detailContent(_ids: string[]): never {
+  override detailContent(_ids: string[]): string {
     return this.unsupported('detailContent');
   }
-  searchContent(_key: string, _quick: boolean): never {
+  override searchContent(_key: string, _quick: boolean): string {
     return this.unsupported('searchContent');
   }
-  searchContentPage(_key: string, _quick: boolean, _pg: string): never {
+  override searchContentPage(_key: string, _quick: boolean, _pg: string): string {
     return this.unsupported('searchContentPage');
   }
-  playerContent(_flag: string, _id: string, _vipFlags: string[], _signal?: AbortSignal): never {
+  override playerContent(_flag: string, _id: string, _vipFlags: string[], _signal?: AbortSignal): string {
     return this.unsupported('playerContent');
   }
-  liveContent(_url: string): never {
+  override liveContent(_url: string): string {
     return this.unsupported('liveContent');
   }
 }

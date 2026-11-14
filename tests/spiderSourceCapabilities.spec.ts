@@ -70,5 +70,11 @@ describe('SpiderSourceRuntimeAdapter', () => {
     const capabilities = new SpiderSourceRuntimeAdapter({ createForSource: () => spider }, host).forSource(source);
 
     expect(() => capabilities.searchContent!('movie', false)).toThrow(expect.objectContaining({ code: 'JAR_NO_RUNTIME', message: 'Runtime is missing' }));
+    expect(spider.isSupported()).toBe(false);
+    expect(spider.getSupportStatus()).toEqual({
+      supported: false,
+      reason: 'UNSUPPORTED_JAR',
+      message: 'Runtime is missing',
+    });
   });
 });

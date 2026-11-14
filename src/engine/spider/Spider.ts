@@ -52,6 +52,19 @@ export abstract class Spider {
     return '';
   }
 
+  /**
+   * 是否支持当前运行环境 (LSP 前置判决器)：
+   * 允许调用者在调用具体爬取契约前进行可用性判决，避免无谓的异常开销。
+   */
+  isSupported(): boolean {
+    return true;
+  }
+
+  /** 获取前置可用性诊断信息 */
+  getSupportStatus(): { supported: boolean; reason?: string; message?: string } {
+    return { supported: true };
+  }
+
   /** 首页分类 + 推荐。filter=true 时返回分类筛选 */
   homeContent(_filter: boolean, _signal?: AbortSignal): Promise<string> | string {
     return '';
