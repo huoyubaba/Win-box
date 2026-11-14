@@ -1,5 +1,5 @@
-// src/main/download/DownloadManager.ts
-// ★ 本地视频离线下载引擎：支持直接流式媒体与 M3U8 分片批量并发下载。
+// src/main/download/DownloadJobCoordinator.ts
+// ★ 本地视频离线下载协调器：支持直接流式媒体与 M3U8 分片批量并发下载。
 // 任务状态持久化存储于本地，支持暂停、恢复、取消、实时测速与进度广播。
 import { createWriteStream, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,7 @@ import { request } from 'undici';
 import type { DownloadProgressEvent, DownloadTask, DownloadTaskStatus, Logger } from '../../shared/types';
 import type { JsonStore } from '../store/JsonStore';
 
-export interface DownloadManagerDependencies {
+export interface DownloadJobCoordinatorDependencies {
   store?: JsonStore;
   defaultDownloadDir: string;
   logger: Pick<Logger, 'i' | 'w' | 'e'>;
@@ -18,13 +18,13 @@ interface ActiveJob {
   promise: Promise<void>;
 }
 
-export class DownloadManager {
+export class DownloadJobCoordinator {
   private readonly tasks = new Map<string, DownloadTask>();
   private readonly activeJobs = new Map<string, ActiveJob>();
   private readonly progressListeners = new Set<(event: DownloadProgressEvent) => void>();
   private readonly storeKey = 'download_tasks';
 
-  constructor(private readonly dependencies: DownloadManagerDependencies) {
+  constructor(private readonly dependencies: DownloadJobCoordinatorDependencies) {
     this.loadTasksFromStore();
   }
 
