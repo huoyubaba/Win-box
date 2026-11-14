@@ -85,7 +85,7 @@
     ┌──────────────────────────────────────────────────────────────────┐
     │                   Electron Main Process Core                     │
     │                                                                  │
-    │  UserConfigService · MetadataService · DownloadManager · DMR     │
+    │  UserConfigService · MetadataService · DownloadJobCoordinator · DMR     │
     └───────────────────────────┬──────────────────────────────────────┘
                                 │ IPC / Worker Threads / Native Stubs
                                 ▼
