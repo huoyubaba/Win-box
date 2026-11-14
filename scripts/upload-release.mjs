@@ -49,16 +49,18 @@ if (outputRelative === '' || outputRelative === '..' || outputRelative.startsWit
   console.error('Refusing to read installers outside the workspace: ' + output);
   process.exit(1);
 }
-// electron-builder normalizes numeric version components when it creates the
-// artifact name (for example, package version 1.21.01 becomes 1.21.1).
+// electron-builder / custom packager normalizes numeric version components
 const artifactVersions = [...new Set([
   pkg.version,
   String(pkg.version).split('.').map(part => /^\d+$/.test(part) ? String(Number(part)) : part).join('.'),
 ])];
-const installerNames = new Set(artifactVersions.map(version => `Win-Box.Setup.${version}.exe`));
+const expectedReleaseArtifacts = new Set([
+  ...artifactVersions.map(version => `Win-Box.Setup.${version}.exe`),
+  ...artifactVersions.map(version => `Win-Box.Portable.${version}.exe`),
+  ...artifactVersions.map(version => `Win-Box-${version}-Windows-Portable.zip`),
+]);
 const assets = (existsSync(output) ? readdirSync(output, { withFileTypes: true }) : [])
-  .filter(e => e.isFile() && e.name.toLowerCase().endsWith('.exe') &&
-    installerNames.has(e.name))
+  .filter(e => e.isFile() && expectedReleaseArtifacts.has(e.name))
   .map(e => join(output, e.name));
 if (!assets.length) {
   console.error(`No installers for ${pkg.version} found in ${output}`);
@@ -67,7 +69,7 @@ if (!assets.length) {
 console.log(`Release: ${repo} / ${tag}`);
 for (const asset of assets) console.log(`Installer: ${asset}`);
 if (args.includes('--dry-run')) {
-  console.log('Dry run: no files uploaded. Only .exe installers are selected.');
+  console.log('Dry run: no files uploaded. Target release assets: installer, portable exe, and portable zip.');
 } else {
   const requestedProxy = process.env.GH_UPLOAD_PROXY;
   let proxy = requestedProxy === 'direct' || requestedProxy === 'none'

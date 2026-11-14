@@ -2,9 +2,12 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { sanitizePackagedApp } from './after-pack.mjs';
 import { compileNsis } from './nsis-tool.mjs';
 import { buildInstallerScript } from './installer-script.mjs';
+import { buildPortableScript } from './portable-script.mjs';
+import { createPortableZip } from './create-portable-zip.mjs';
 import { assertReleaseAssets } from './verify-release-assets.mjs';
 import { collectDanglingNodeModulePaths, shouldIgnorePackagedAppPath } from './package-app-path-policy.mjs';
 import { assertPackagedRuntimeClosure, copyBundledPackageLicenses, loadAndValidateRuntimeClosure } from './package-app-runtime-closure.mjs';
@@ -44,8 +47,13 @@ export async function runPackageApp() {
   const expectedStage = join(stagingDir, 'Win-Box-win32-x64');
   const appDir = join(outputDir, 'win-unpacked');
   const installerPath = join(outputDir, `Win-Box.Setup.${version}.exe`);
+  const portablePath = join(outputDir, `Win-Box.Portable.${version}.exe`);
+  const zipPath = join(outputDir, `Win-Box-${version}-Windows-Portable.zip`);
   const baseline = await inspectPackageOutput({ appDirectory: appDir, installerPath });
-  const installerRebuilt = process.argv.includes('--installer');
+  const allRebuilt = process.argv.includes('--all');
+  const installerRebuilt = allRebuilt || process.argv.includes('--installer');
+  const portableRebuilt = allRebuilt || process.argv.includes('--portable');
+  const zipRebuilt = allRebuilt || process.argv.includes('--zip');
   const danglingNodeModulePaths = await collectDanglingNodeModulePaths(ROOT);
   if (danglingNodeModulePaths.size) {
     console.log(`Skipping ${danglingNodeModulePaths.size} unresolved node_modules links during package copy.`);
@@ -101,6 +109,17 @@ export async function runPackageApp() {
     const promotionMethod = await promotePackageDirectory({ source: expectedStage, destination: appDir, backupPath });
     console.log(`Windows app staged at ${appDir} (${promotionMethod})`);
 
+    const dataDir = join(appDir, 'data');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(join(dataDir, '.portable'), JSON.stringify({ portable: true, version }, null, 2), 'utf8');
+    const cmdLauncherPath = join(appDir, 'Win-Box-便携启动.cmd');
+    await writeFile(cmdLauncherPath, '@echo off\r\nsetlocal\r\nset "PORTABLE_EXECUTABLE_DIR=%~dp0"\r\nstart "" "%~dp0Win-Box.exe" %*\r\n', 'utf8');
+    try {
+      spawnSync('icacls', [appDir, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/T', '/Q'], { windowsHide: true });
+    } catch {
+      // Non-Windows fallback
+    }
+
     if (installerRebuilt) {
       const nsiPath = join(stagingDir, 'win-box-installer.nsi');
       const nsi = await buildInstallerScript({ appDir, outFile: installerPath, version, license: join(ROOT, 'LICENSE'), icon: join(ROOT, 'build', 'icon.ico') });
@@ -110,11 +129,25 @@ export async function runPackageApp() {
       console.log(`Windows installer created at ${installerPath}`);
     }
 
+    if (portableRebuilt) {
+      const portableNsiPath = join(stagingDir, 'win-box-portable.nsi');
+      const portableNsi = buildPortableScript({ appDir, outFile: portablePath, version, icon: join(ROOT, 'build', 'icon.ico') });
+      await mkdir(dirname(portableNsiPath), { recursive: true });
+      await writeFile(portableNsiPath, `\uFEFF${portableNsi}`, 'utf8');
+      await compileNsis(portableNsiPath, { cwd: ROOT });
+      console.log(`Windows portable exe created at ${portablePath}`);
+    }
+
+    if (zipRebuilt) {
+      await createPortableZip({ appDir, outFile: zipPath });
+      console.log(`Windows portable zip created at ${zipPath}`);
+    }
+
     const after = await inspectPackageOutput({ appDirectory: appDir, installerPath });
     const { reportPath, report } = await writePackageSizeReport({ outputDirectory: outputDir, version, before: baseline, after, installerRebuilt });
     console.log(`Package size report: ${reportPath}`);
     console.log(JSON.stringify({ baseline: report.baseline, current: report.current, deltaBytes: report.deltaBytes }, null, 2));
-    return { appDir, installerPath, promotionMethod, reportPath };
+    return { appDir, installerPath, portablePath, zipPath, promotionMethod, reportPath };
   });
 }
 
