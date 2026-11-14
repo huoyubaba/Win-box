@@ -222,4 +222,29 @@ describe('DanmakuOverlay canvas adapter', () => {
     expect(setInterval).toHaveBeenCalledOnce();
     view.unmount();
   });
+
+  it('renders DanmuJs overlay container when engine is configured as danmujs', () => {
+    const videoRef = createRef<HTMLVideoElement>();
+    const view = render(
+      <div>
+        <video ref={videoRef}><track kind="captions" /></video>
+        <DanmakuOverlay
+          engine="danmujs"
+          videoRef={videoRef}
+          items={[]}
+          enabled
+          region="full"
+          fontSize={24}
+          opacity={0.8}
+          density={1}
+          speed={110}
+          offset={0}
+        />
+      </div>,
+    );
+
+    const danmuContainer = view.container.querySelector('.vp-danmaku-danmujs');
+    expect(danmuContainer).not.toBeNull();
+    view.unmount();
+  });
 });

@@ -287,6 +287,23 @@ export const client = {
   davRemove: (id: string) => unwrap(window.api.dav.remove(id)),
   davBrowse: (a: { id: string; path?: string }) => unwrap(window.api.dav.browse(a)),
   davOpenExternal: (url: string) => unwrap(window.api.dav.openExternal(url)),
+  /** 统一媒体库与连接器 */
+  mediaLibrarySourcesList: () => unwrap(window.api.mediaLibrary.sourcesList()),
+  mediaLibrarySourceTest: (config: unknown) => unwrap(window.api.mediaLibrary.sourceTest(config)),
+  mediaLibrarySourceSave: (source: unknown) => unwrap(window.api.mediaLibrary.sourceSave(source)),
+  mediaLibrarySourceRemove: (sourceId: string, deleteIndex?: boolean) => unwrap(window.api.mediaLibrary.sourceRemove({ sourceId, deleteIndex })),
+  mediaLibraryScanStart: (config: unknown) => unwrap(window.api.mediaLibrary.scanStart(config)),
+  mediaLibraryCatalogQuery: (query?: unknown) => unwrap(window.api.mediaLibrary.catalogQuery(query)),
+  mediaLibraryWorkDetail: (workId: string) => unwrap(window.api.mediaLibrary.workDetail({ workId })),
+  mediaLibraryResolvePlayback: (config: unknown, ref: unknown) => unwrap(window.api.mediaLibrary.resolvePlayback({ config, ref })),
+  mediaLibraryReportProgress: (config: unknown, ref: unknown, positionMs: number, state: 'playing' | 'paused' | 'stopped') => unwrap(window.api.mediaLibrary.reportProgress({ config, ref, positionMs, state })),
+  mediaLibraryPickDirectory: () => unwrap(window.api.mediaLibrary.pickDirectory()),
+  mediaLibraryDiagnosticsGet: () => unwrap(window.api.mediaLibrary.diagnosticsGet()),
+  mediaLibraryCacheStats: () => unwrap(window.api.mediaLibrary.cacheStats()),
+  mediaLibraryCacheClear: () => unwrap(window.api.mediaLibrary.cacheClear()),
+  mediaLibrarySyncExport: () => unwrap(window.api.mediaLibrary.syncExport()),
+  mediaLibrarySyncImport: (json: string) => unwrap(window.api.mediaLibrary.syncImport({ json })),
+  mediaLibraryCompatibilityMatrix: () => unwrap(window.api.mediaLibrary.compatibilityMatrix()),
   /** ★ 2026-09-29 DLNA 投屏 */
   dlnaDiscover: () => unwrap(window.api.dlna.discover()),
   dlnaCast: (a: { device: DlnaDevice; target: DlnaCastTarget }) => unwrap(window.api.dlna.cast(a)),
@@ -313,6 +330,10 @@ export const client = {
   metaSearch: (name: string, year?: string, provider?: 'tmdb' | 'douban') => unwrap(window.api.meta.search(name, year, provider)),
   /** ★ 详情页增强：演职员/类型/相关推荐 */
   metaExtra: (name: string, year?: string) => unwrap(window.api.meta.extra(name, year)),
+  /** ★ 演职员人物图谱与履历 */
+  metaPersonDetail: (personId: number | string, source?: string) => unwrap(window.api.meta.personDetail(personId, source)),
+  /** ★ 系列合集作品 */
+  metaCollection: (collectionId: number | string) => unwrap(window.api.meta.collection(collectionId)),
   /** ★ 发现页榜单（无源默认主页；refresh 绕过 6h 缓存） */
   metaDiscover: (refresh?: boolean) => unwrap(window.api.meta.discover(refresh)),
   metaBoardPage: (id: string, page: number, refresh?: boolean) => unwrap(window.api.meta.boardPage(id, page, refresh)),

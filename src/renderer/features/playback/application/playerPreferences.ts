@@ -58,7 +58,7 @@ export function normalizeFit(value: unknown): PlayerFit {
 }
 
 export function normalizeKernelPref(value: unknown): KernelPref {
-  if (value === 'html5' || value === 'mpv' || value === 'auto') return value;
+  if (value === 'html5' || value === 'xgplayer' || value === 'mpv' || value === 'auto') return value;
   return isEngineKernel(value) ? value : 'auto';
 }
 

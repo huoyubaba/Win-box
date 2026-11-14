@@ -60,7 +60,7 @@ export const PlayerStatusOverlays = memo(function PlayerStatusOverlays(props: Pl
         </button>
       )}
       {driveProvider && (
-        <div className="vp-drive-bind" onDoubleClick={(event) => event.stopPropagation()}>
+        <div className="vp-drive-bind" data-prevent-player-double-click>
           <div>
             此片源来自<b>「{driveProviderLabel(driveProvider)}」网盘</b>的专用链接，
             需要先绑定对应网盘凭据（Cookie）才能取流播放：
@@ -83,7 +83,7 @@ export const PlayerStatusOverlays = memo(function PlayerStatusOverlays(props: Pl
         />
       )}
       {error && (
-        <div className="vp-err" role="alert" onDoubleClick={(event) => event.stopPropagation()}>
+        <div className="vp-err" role="alert" data-prevent-player-double-click>
           <section className="vp-err-card">
             <h2 className="vp-err-title">无法播放当前视频</h2>
             <p className="vp-err-message">{error}</p>
@@ -97,7 +97,7 @@ export const PlayerStatusOverlays = memo(function PlayerStatusOverlays(props: Pl
         </div>
       )}
       {mpvError && kernel === 'mpv' && (
-        <div className="vp-err" role="alert" onDoubleClick={(event) => event.stopPropagation()}>
+        <div className="vp-err" role="alert" data-prevent-player-double-click>
           <section className="vp-err-card">
             <h2 className="vp-err-title">MPV 内核无法播放</h2>
             <p className="vp-err-message">{mpvError}</p>

@@ -38,7 +38,7 @@ import type {
   SubtitleSettings,
 } from '../../shared/subtitle';
 import type { DanmakuAnime, DanmakuCandidate, DanmakuSettings } from '../../shared/danmaku';
-import type { MetaHit, MetaExtra, DiscoverSection, DiscoverGenre, DiscoverGenrePage, MetaImages, MovieHotList } from '../../shared/types';
+import type { MetaHit, MetaExtra, DiscoverSection, DiscoverGenre, DiscoverGenrePage, MetaImages, MovieHotList, PersonProfile, MediaCollection } from '../../shared/types';
 import type { MetaSettings, MetaSettingsView, MetaSuggestion } from '../../shared/meta';
 import type { ExploreQuery, ExplorePage, ExploreVocabulary } from '../../shared/discover';
 import type { PlayerSettings, MpvStatus, MpvStartOptions, MpvCommand, MpvCommandResult, MpvStateEvent, MediaStateEvent, MediaRuntimeId, MediaRuntimeStatus, MediaRuntimeProgress } from '../../shared/player';
@@ -202,6 +202,24 @@ declare global {
         browse: (a: { id: string; path?: string }) => Promise<IpcResult<DavBrowseResult>>;
         openExternal: (url: string) => Promise<IpcResult<{ ok: boolean; player?: string; error?: string }>>;
       };
+      mediaLibrary: {
+        sourcesList: () => Promise<IpcResult<readonly any[]>>;
+        sourceTest: (config: unknown) => Promise<IpcResult<any>>;
+        sourceSave: (source: unknown) => Promise<IpcResult<{ ok: boolean; message?: string }>>;
+        sourceRemove: (params: { sourceId: string; deleteIndex?: boolean }) => Promise<IpcResult<{ ok: boolean }>>;
+        scanStart: (config: unknown) => Promise<IpcResult<any>>;
+        catalogQuery: (query?: unknown) => Promise<IpcResult<readonly any[]>>;
+        workDetail: (params: { workId: string }) => Promise<IpcResult<any>>;
+        resolvePlayback: (params: unknown) => Promise<IpcResult<any>>;
+        reportProgress: (params: unknown) => Promise<IpcResult<void>>;
+        pickDirectory: () => Promise<IpcResult<{ canceled: boolean; directoryPath?: string }>>;
+        diagnosticsGet: () => Promise<IpcResult<any>>;
+        cacheStats: () => Promise<IpcResult<any>>;
+        cacheClear: () => Promise<IpcResult<{ ok: boolean; freedBytes: number }>>;
+        syncExport: () => Promise<IpcResult<{ json: string; exportedAt: number }>>;
+        syncImport: (params: { json: string }) => Promise<IpcResult<{ ok: boolean; mergedProgressCount: number }>>;
+        compatibilityMatrix: () => Promise<IpcResult<readonly any[]>>;
+      };
       /** ★ 2026-09-29 DLNA 投屏（SSDP 发现 + AVTransport 三动作）与 DMR 接收端 */
       dlna: {
         discover: () => Promise<IpcResult<DlnaDevice[]>>;
@@ -227,8 +245,10 @@ declare global {
       };
       meta: {
         search: (name: string, year?: string, provider?: 'tmdb' | 'douban') => Promise<IpcResult<MetaHit | null>>;
-        /** ★ 详情页增强：演职员/类型/相关推荐 */
+        /** ★ 详情页增强：演职员/类型/相关推荐/人物图谱/系列合集 */
         extra: (name: string, year?: string) => Promise<IpcResult<MetaExtra | null>>;
+        personDetail: (personId: number | string, source?: string) => Promise<IpcResult<PersonProfile | null>>;
+        collection: (collectionId: number | string) => Promise<IpcResult<MediaCollection | null>>;
         /** ★ 发现页榜单（无源默认主页） */
         discover: (refresh?: boolean) => Promise<IpcResult<DiscoverSection[]>>;
         boardPage: (id: string, page: number, refresh?: boolean) => Promise<IpcResult<DiscoverBoardPage>>;
@@ -247,6 +267,8 @@ declare global {
         suggest: (q: string) => Promise<IpcResult<MetaSuggestion[]>>;
         /** ★ 发现页 Hero 轮播：某部片的横版剧照 / 竖版海报 */
         images: (mediaType: 'movie' | 'tv', tmdbId: number) => Promise<IpcResult<MetaImages>>;
+        personDetail: (personId: number | string, source?: string) => Promise<IpcResult<PersonProfile | null>>;
+        collection: (collectionId: number | string) => Promise<IpcResult<MediaCollection | null>>;
       };
       drives: {
         get: () => Promise<IpcResult<Record<string, string>>>;

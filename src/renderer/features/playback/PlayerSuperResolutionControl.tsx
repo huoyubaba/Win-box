@@ -32,31 +32,31 @@ export function PlayerSuperResolutionControl({ visible, active, mpvStatusResolve
           <div className="vsp-row"><span className="muted">MPV GPU 超分</span></div>
           <p className="vsp-hint" style={{ display: 'block' }}>通过 MPV 的 GPU 着色器实时放大画面。支持内置 MPV；HTML5 与 PotPlayer 不接收这组着色器。</p>
           {!active ? (
-            <div className="vsp-hint" role="status" style={{ display: 'block' }}>
+            <output className="vsp-hint" style={{ display: 'block' }}>
               <p>当前播放内核不是 MPV，超分尚未生效。</p>
               {!mpvStatusResolved
                 ? <p>正在检测 MPV 播放内核…</p>
                 : mpvAvailable
                   ? <button type="button" className="vsp-btn active" onClick={onSwitchToMpv}>切换到 MPV 内核</button>
                   : <p>这台设备暂时没有可用的 MPV 内核。请先在设置中安装或启用 MPV 播放组件。</p>}
-            </div>
+            </output>
           ) : capabilityLoading ? (
-            <output className="vsp-hint" role="status" style={{ display: 'block' }}>正在检查插件…</output>
+            <output className="vsp-hint" style={{ display: 'block' }}>正在检查插件…</output>
           ) : capabilityError ? (
             <output className="vsp-hint err" role="alert" style={{ display: 'block' }}>超分插件未就绪：{capabilityError}</output>
           ) : !info?.available ? (
-            <div className="vsp-hint" role="status" style={{ display: 'block' }}>
+            <output className="vsp-hint" style={{ display: 'block' }}>
               <p>未检测到着色器插件</p>
-            </div>
+            </output>
           ) : <>
             <div className="vsp-fits">{['off', ...modes.map(item => item.id)].map(value => {
               const id = value as SrMode;
               return <button key={id} type="button" className={'vsp-btn' + (mode === id ? ' active' : '')} aria-pressed={mode === id} onClick={() => onSelect(id)}>{labelForMode(id)}</button>;
             })}</div>
             {feedback?.kind === 'error' && <output className="vsp-hint err" aria-live="polite" style={{ display: 'block' }}>{feedback.message}</output>}
-            {renderStatusLoading && <output className="vsp-hint" role="status" style={{ display: 'block' }}>正在读取渲染状态…</output>}
+            {renderStatusLoading && <output className="vsp-hint" style={{ display: 'block' }}>正在读取渲染状态…</output>}
             {renderStatusError && <output className="vsp-hint err" role="alert" style={{ display: 'block' }}>读取 MPV 渲染状态失败：{renderStatusError}</output>}
-            {renderStatus && <output className="vsp-hint" role="status" style={{ display: 'block' }}>{formatSuperResolutionRenderStatus(renderStatus)}</output>}
+            {renderStatus && <output className="vsp-hint" style={{ display: 'block' }}>{formatSuperResolutionRenderStatus(renderStatus)}</output>}
           </>}
         </div>
       </div>}

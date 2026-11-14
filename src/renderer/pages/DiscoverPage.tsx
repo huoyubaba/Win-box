@@ -58,7 +58,22 @@ export default function DiscoverPage() {
       <div className="content discover-content" ref={contentRef}>
         <header className="page-heading discover-page-heading">
           <div className="discover-heading-title"><h1>发现</h1></div>
-          <div className="discovery-heading-actions"><PosterSizeControl size={posterSize.size} onChange={posterSize.changeSize} /><button className="gallery-icon-button" type="button" aria-label={media === null ? '刷新推荐' : '刷新分类'} title={media === null ? '刷新推荐' : '刷新分类'} disabled={media === null ? loading : gLoading} onClick={() => { covers.refresh(); if (media === null) retry(); else gRefresh(); }}><Icon name="refresh" size={16} /></button></div>
+          <div className="discovery-heading-actions">
+            <button
+              className="gallery-icon-button"
+              type="button"
+              aria-label="打开统一影视媒体库"
+              title="打开统一影视媒体库 (本地/NAS/Emby/网盘)"
+              onClick={() => navigate('/storage')}
+              style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '0 8px', borderRadius: 6 }}
+            >
+              🎬 媒体库
+            </button>
+            <PosterSizeControl size={posterSize.size} onChange={posterSize.changeSize} />
+            <button className="gallery-icon-button" type="button" aria-label={media === null ? '刷新推荐' : '刷新分类'} title={media === null ? '刷新推荐' : '刷新分类'} disabled={media === null ? loading : gLoading} onClick={() => { covers.refresh(); if (media === null) retry(); else gRefresh(); }}>
+              <Icon name="refresh" size={16} />
+            </button>
+          </div>
         </header>
         <div className="discover-category-row">
           <Tabs

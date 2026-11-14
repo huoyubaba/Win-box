@@ -2,6 +2,7 @@ import { mergeEndpoints } from '../../../../engine/danmaku/endpoints';
 import type { DanmakuRegion, DanmakuSettings } from '../../../../shared/danmaku';
 
 export type DanmakuSettingsCommand =
+  | { type: 'select-engine'; engine: 'danmujs' | 'canvas' }
   | { type: 'select-region'; region: DanmakuRegion }
   | { type: 'set-font-size'; value: number }
   | { type: 'step-font-size'; delta: -2 | 2 }
@@ -31,6 +32,8 @@ export function reduceDanmakuSettings(
   switch (action.type) {
     case 'restore-settings':
       return { ...action.settings, endpoints: action.settings.endpoints.map((endpoint) => ({ ...endpoint })) };
+    case 'select-engine':
+      return current.engine === action.engine ? current : { ...current, engine: action.engine };
     case 'select-region':
       return current.region === action.region ? current : { ...current, region: action.region };
     case 'set-font-size':

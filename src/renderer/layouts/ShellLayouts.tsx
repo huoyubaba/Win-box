@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type ReactNode } from 'react';
 import { Nav, NavItem, NavSectionHeader } from '@fluentui/react-components';
 import {
   Clock20Regular,
@@ -19,6 +19,7 @@ import SourcePicker from '../features/subscriptions/SourcePicker';
 import { ProfileSwitcher } from '../features/subscriptions/ProfileSwitcher';
 import { profileSwitcherAdapter } from '../features/subscriptions/adapters/profileSwitcherAdapter';
 import { sourcePickerAdapter } from '../features/subscriptions/adapters/sourcePickerAdapter';
+import { useSidebarCollapsed } from '../lib/uiPrefs';
 import type { Theme } from '../lib/themeTokens';
 import type { ShellPresentation } from '../lib/themeTokens';
 
@@ -41,7 +42,7 @@ export const NAV: AppNavItem[] = [
   { to: '/history', label: '历史', ico: '🕘' },
   { to: '/favorites', label: '收藏', ico: '⭐' },
   { to: '/live', label: '直播', ico: '📡' },
-  { to: '/storage', label: '存储', ico: '🗄' },
+  { to: '/storage', label: '媒体库', ico: '🎬' },
   { to: '/config', label: '设置', ico: '⚙' },
   { to: '/about', label: '关于', ico: 'ℹ' },
 ];
@@ -79,9 +80,8 @@ const APP_ICONS: Record<string, ReactNode> = {
   ),
   '/storage': (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2.1" y="3.4" width="11.8" height="9.2" rx="2.2" />
-      <path d="M2.1 9.6h11.8" />
-      <path d="M5.1 11.8h1.6" />
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M2 6.5h12M5 3v3.5M11 3v3.5M6 9.5l4 2.5-4 2.5v-5Z" />
     </svg>
   ),
   '/favorites': (
@@ -124,6 +124,8 @@ export interface ShellLayoutProps {
   backDisabled: boolean;
   disclaimer: ReactNode;
   children: ReactNode;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 type ShellChromeProps = Omit<ShellLayoutProps, 'children'>;
@@ -143,10 +145,22 @@ interface ShellPresentationDefinition {
   mainClassName: string;
 }
 
-function DesktopHeader({ pageTitle, onBack, backDisabled, appIcon }: ShellChromeProps) {
+function DesktopHeader({ pageTitle, onBack, backDisabled, appIcon, sidebarCollapsed, onToggleSidebar }: ShellChromeProps) {
   return (
     <header className="desktop-topbar">
-      <div className="desktop-brand">
+      <div className={`desktop-brand${sidebarCollapsed ? ' desktop-brand-collapsed' : ''}`}>
+        <button
+          type="button"
+          className="desktop-sidebar-toggle-btn ui-action"
+          aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
+          title={sidebarCollapsed ? '展开侧边栏 (Ctrl+B)' : '折叠侧栏 (Ctrl+B)'}
+          onClick={onToggleSidebar}
+        >
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2.5" y="3" width="15" height="14" rx="2.5" />
+            <path d="M7.5 3v14" />
+          </svg>
+        </button>
         <span className="desktop-brand-mark">
           {appIcon ? (
             <img src={appIcon} alt="" width="22" height="22" style={{ borderRadius: 6, display: 'block' }} />
@@ -157,7 +171,7 @@ function DesktopHeader({ pageTitle, onBack, backDisabled, appIcon }: ShellChrome
             </svg>
           )}
         </span>
-        <span>Win-Box</span>
+        <span className="desktop-brand-text">Win-Box</span>
       </div>
       <button type="button" className="desktop-back" aria-label="返回" title="返回（Alt + ←）" disabled={backDisabled} onClick={onBack}>
         <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11.5 5-5 5 5 5M7 10h9" /></svg>
@@ -165,12 +179,12 @@ function DesktopHeader({ pageTitle, onBack, backDisabled, appIcon }: ShellChrome
       <span className="desktop-location"><span>媒体库</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>{pageTitle === '配置' ? '设置' : pageTitle}</span>
       <SearchPanel bar />
       <span className="desktop-topbar-space" />
-<WindowTitleBar />
+      <WindowTitleBar />
     </header>
   );
 }
 
-function DesktopSidebar({ navItems }: ShellChromeProps) {
+function DesktopSidebar({ navItems, sidebarCollapsed, onToggleSidebar }: ShellChromeProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const groups = [
@@ -182,7 +196,7 @@ function DesktopSidebar({ navItems }: ShellChromeProps) {
   const sections = groups.flatMap((group) => {
     const items = navItems.filter((item) => group.routes.includes(item.to));
     return items.length ? [
-      <NavSectionHeader className="desktop-nav-section" key={`section-${group.label}`}>{group.label}</NavSectionHeader>,
+      !sidebarCollapsed ? <NavSectionHeader className="desktop-nav-section" key={`section-${group.label}`}>{group.label}</NavSectionHeader> : null,
       ...items.map((item) => (
         <NavItem
           key={item.to}
@@ -191,14 +205,14 @@ function DesktopSidebar({ navItems }: ShellChromeProps) {
           className="desktop-nav-item"
           title={item.label}
         >
-          {item.label}
+          {!sidebarCollapsed && item.label}
         </NavItem>
       )),
-    ] : [];
+    ].filter(Boolean) : [];
   });
   const appItems = navItems.filter((item) => ['/config', '/about'].includes(item.to));
   return (
-    <>
+    <div className={`desktop-sidebar-inner${sidebarCollapsed ? ' collapsed' : ''}`}>
       <Nav
         className="desktop-navigation desktop-fluent-nav"
         aria-label="主导航"
@@ -208,7 +222,7 @@ function DesktopSidebar({ navItems }: ShellChromeProps) {
         {sections}
       </Nav>
       <section className="desktop-context" aria-label="当前内容来源">
-        <div className="desktop-group-label">内容来源</div>
+        {!sidebarCollapsed && <div className="desktop-group-label">内容来源</div>}
         <ProfileSwitcher port={profileSwitcherAdapter} />
         <SourcePicker port={sourcePickerAdapter} variant="sidebar" />
       </section>
@@ -218,14 +232,28 @@ function DesktopSidebar({ navItems }: ShellChromeProps) {
         selectedValue={selected}
         onNavItemSelect={(_event, data) => navigate(String(data.value))}
       >
-        {appItems.length > 0 && <NavSectionHeader className="desktop-nav-section">应用</NavSectionHeader>}
+        {!sidebarCollapsed && appItems.length > 0 && <NavSectionHeader className="desktop-nav-section">应用</NavSectionHeader>}
         {appItems.map((item) => (
           <NavItem key={item.to} value={item.to} icon={<>{DESKTOP_NAV_ICONS[item.to]}</>} className="desktop-nav-item" title={item.label}>
-            {item.label}
+            {!sidebarCollapsed && item.label}
           </NavItem>
         ))}
       </Nav>
-    </>
+      <div className="desktop-sidebar-footer">
+        <button
+          type="button"
+          className="desktop-sidebar-collapse-btn ui-action"
+          aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
+          title={sidebarCollapsed ? '展开侧边栏 (Ctrl+B)' : '折叠侧栏 (Ctrl+B)'}
+          onClick={onToggleSidebar}
+        >
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {sidebarCollapsed ? <path d="m8 5 5 5-5 5" /> : <path d="m12 5-5 5 5 5" />}
+          </svg>
+          {!sidebarCollapsed && <span>收起侧栏</span>}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -388,19 +416,26 @@ export function ShellFrame({ presentation, children, ...props }: ShellFrameProps
   const definition = SHELL_PRESENTATIONS[presentation];
   const Header = definition.header;
   const Sidebar = definition.sidebar;
+  const [sidebarCollapsed, handleToggleSidebar] = useSidebarCollapsed();
+
+  const chromeProps: ShellChromeProps = {
+    ...props,
+    sidebarCollapsed,
+    onToggleSidebar: handleToggleSidebar,
+  };
 
   return (
     <div className={definition.appClassName(props.theme)}>
       {presentation !== 'desktop' && <AppAmbient />}
       {props.disclaimer}
-      <Header {...props} />
+      <Header {...chromeProps} />
       <div className={`shell-body ${definition.bodyClassName}`.trim()}>
         <aside
-          className={`shell-sidebar ${definition.sidebarClassName}`.trim()}
+          className={`shell-sidebar ${definition.sidebarClassName}${sidebarCollapsed ? ' desktop-sidebar-collapsed' : ''}`.trim()}
           aria-hidden={!Sidebar}
           style={Sidebar ? undefined : { display: 'none' }}
         >
-          {Sidebar ? <Sidebar {...props} /> : null}
+          {Sidebar ? <Sidebar {...chromeProps} /> : null}
         </aside>
         <main className={definition.mainClassName}>{children}</main>
       </div>

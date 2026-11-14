@@ -1,7 +1,13 @@
 import type { DiscoverItem } from '../../shared/types';
 
 export function discoverCoverItem(item: DiscoverItem) {
-  return { id: String(item.doubanId || item.tmdbId || `${item.mediaType}:${item.title}`), name: item.title, year: item.year ? String(item.year) : undefined, pic: item.poster };
+  return {
+    id: String(item.doubanId || item.tmdbId || `${item.mediaType}:${item.title}`),
+    name: item.title,
+    year: item.year ? String(item.year) : undefined,
+    pic: item.poster,
+    fallbackPics: item.posterFallbacks,
+  };
 }
 
 export default function DiscoverItemCard({ it, poster, onError, onOpen, card, ratingLabel = '评分' }: {
@@ -17,7 +23,7 @@ export default function DiscoverItemCard({ it, poster, onError, onOpen, card, ra
     title={`${it.title} · 查看详情与片源`} onClick={onOpen}>
     <div className="card">
       <div className="media-poster">
-        {poster ? <img src={poster} alt={it.title} loading="lazy" decoding="async" onError={event => onError(event.currentTarget.getAttribute('src') || '')} /> : <div className="no-cover">暂无封面</div>}
+        {poster ? <img src={poster} alt={it.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => onError(event.currentTarget.getAttribute('src') || '')} /> : <div className="no-cover">暂无封面</div>}
         {card.yearBadge && it.year ? <span className={`badge ${card.yearBadgeClass}`}>{it.year}</span> : null}
         {it.rank ? <span className="discover-card-rank" aria-label={`原站排名第 ${it.rank} 名`}>#{it.rank}</span> : null}
       </div>

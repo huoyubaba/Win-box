@@ -47,7 +47,7 @@ describe('usePluginPlaybackEngines', () => {
 
     await waitFor(() => expect(result.current.usable).toEqual(['engine:ready']));
 
-    expect(result.current.choices.map(choice => choice.id)).toEqual(['html5', 'engine:ready']);
+    expect(result.current.choices.map(choice => choice.id)).toEqual(['html5', 'xgplayer', 'engine:ready']);
     expect(result.current.choices.find(choice => choice.id === 'engine:ready')?.capabilities).toEqual(['seek', 'rate']);
     expect(port.loadSnapshot).toHaveBeenCalledOnce();
   });

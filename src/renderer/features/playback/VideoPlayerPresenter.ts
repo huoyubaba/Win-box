@@ -46,6 +46,7 @@ import { usePlayerPlaybackPresentation } from './usePlayerPlaybackPresentation';
 import { usePlayerKernelSelection } from './usePlayerKernelSelection';
 import {
   HTML5_PLAYER_CAPABILITIES,
+  XGPLAYER_PLAYER_CAPABILITIES,
   MPV_PLAYER_CAPABILITIES,
   observePlayerReadiness,
   projectPlayerCapabilitySummary,
@@ -919,7 +920,9 @@ export function useVideoPlayerPresenter(props: VideoPlayerProps, dependencies: V
   const activeEngineChoice = engines.choices.find(choice => choice.id === kernel);
   const declaredCapabilities = kernel === 'html5'
     ? HTML5_PLAYER_CAPABILITIES
-    : kernel === 'mpv' ? MPV_PLAYER_CAPABILITIES : activeEngineChoice?.capabilities;
+    : kernel === 'xgplayer'
+      ? XGPLAYER_PLAYER_CAPABILITIES
+      : kernel === 'mpv' ? MPV_PLAYER_CAPABILITIES : activeEngineChoice?.capabilities;
   const superResolutionState = resolveSuperResolutionState({
     kernel,
     pluginAvailable: kernel === 'mpv' ? superResolution.info?.available : false,

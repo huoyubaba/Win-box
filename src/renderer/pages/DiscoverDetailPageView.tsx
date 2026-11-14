@@ -19,7 +19,7 @@ export function DiscoverDetailPageView(props: DiscoverDetailPageViewProps) {
   return <div className="content movie-detail-content">
     <BackButton fallback="/" />
     <section className="movie-overview" aria-label="影片资料">
-      {poster && <img className="movie-overview-poster" src={poster} alt={props.title} />}
+      {poster && <img className="movie-overview-poster" src={poster} alt={props.title} referrerPolicy="no-referrer" />}
       <div><h1>{props.title || '影片详情'}</h1><p className="muted">{props.year} {props.type === 'tv' ? '剧集' : '电影'}{props.rating ? ` · 评分 ${props.rating}` : ''}</p>
         {props.extra?.genres.length ? <p>{props.extra.genres.join(' · ')}</p> : null}
         {props.extra?.directors.length ? <p>导演：{props.extra.directors.join('、')}</p> : null}

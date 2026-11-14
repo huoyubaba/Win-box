@@ -20,6 +20,10 @@ describe('playback settings transitions', () => {
     expect(translucent.opacity).toBe(0.2);
     expect(before.fontSize).toBe(DEFAULT_DANMAKU_SETTINGS.fontSize);
     expect(before.opacity).toBe(DEFAULT_DANMAKU_SETTINGS.opacity);
+
+    const switchedToCanvas = reduceDanmakuSettings(before, { type: 'select-engine', engine: 'canvas' });
+    expect(switchedToCanvas.engine).toBe('canvas');
+    expect(before.engine).toBe('danmujs');
   });
 
   it('applies source commands immutably and merges custom endpoints while preserving built-in choices', () => {

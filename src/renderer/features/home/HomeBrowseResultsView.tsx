@@ -114,7 +114,7 @@ export function HomeBrowseResultsView({
               {items.map((item) => (
                 <button type="button" key={item.id} className="list-item ui-action" aria-label={`打开 ${item.name}`} onClick={() => onOpen(item)}>
                   {picOf(item)
-                    ? <img src={picOf(item)} alt={item.name} onError={(event) => onImageError(item, event.currentTarget.getAttribute('src') || '')} loading="lazy" decoding="async" />
+                    ? <img src={picOf(item)} alt={item.name} onError={(event) => onImageError(item, event.currentTarget.getAttribute('src') || '')} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                     : <div className="no-cover" style={{ width: 42, height: 58, flex: '0 0 auto', textAlign: 'center' }}>暂无封面</div>}
                   <span className="li-name" title={item.name}>{item.name}</span>
                   {item.remarks && <span className="badge">{item.remarks}</span>}

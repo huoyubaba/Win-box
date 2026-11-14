@@ -1,8 +1,17 @@
 import type { PlayerEngineCapability } from '../../../../shared/plugin/playerEngine';
+import type { Kernel } from '../../../lib/kernel';
+import {
+  HTML5_PLAYER_CAPABILITIES,
+  XGPLAYER_PLAYER_CAPABILITIES,
+  MPV_PLAYER_CAPABILITIES,
+  playerEngineRegistry,
+} from './playerEngineStrategy';
 
-/** Host-integrated built-in controls; these are explicit contracts, not name-based guesses. */
-export const HTML5_PLAYER_CAPABILITIES: readonly PlayerEngineCapability[] = ['seek', 'rate', 'subtitle', 'fit'];
-export const MPV_PLAYER_CAPABILITIES: readonly PlayerEngineCapability[] = ['seek', 'rate', 'tracks', 'subtitle', 'fit'];
+export {
+  HTML5_PLAYER_CAPABILITIES,
+  XGPLAYER_PLAYER_CAPABILITIES,
+  MPV_PLAYER_CAPABILITIES,
+};
 
 export type CapabilityState = 'available' | 'unavailable' | 'unknown';
 export type SuperResolutionState = 'active' | 'available' | 'unavailable' | 'unknown';
@@ -26,24 +35,23 @@ export interface PlayerCapabilitySummaryInput {
 
 /** Returns readiness only from the active media element or MPV file-loaded event. */
 export function observePlayerReadiness(input: {
-  kernel: 'html5' | 'mpv' | `engine:${string}`;
+  kernel: Kernel;
   htmlReadyState?: number | null;
   mpvLoaded?: boolean | null;
 }): boolean | undefined {
-  if (input.kernel === 'html5') {
-    return Number.isFinite(input.htmlReadyState) ? Number(input.htmlReadyState) >= 2 : undefined;
-  }
-  if (input.kernel === 'mpv') return typeof input.mpvLoaded === 'boolean' ? input.mpvLoaded : undefined;
+  const strategy = playerEngineRegistry.get(input.kernel);
+  if (strategy) return strategy.observeReadiness(input);
   return undefined;
 }
 
 /** Runtime evidence is separate from engine branding and command acknowledgements. */
 export function resolveSuperResolutionState(input: {
-  kernel: 'html5' | 'mpv' | `engine:${string}`;
+  kernel: Kernel;
   pluginAvailable?: boolean;
   renderState?: 'disabled' | 'no-session' | 'unavailable' | 'unsupported' | 'waiting-for-frame' | 'unidentifiable' | 'not-observed' | 'observed' | null;
 }): SuperResolutionState {
-  if (input.kernel !== 'mpv') return 'unavailable';
+  const strategy = playerEngineRegistry.get(input.kernel);
+  if (!strategy || !strategy.supportsSuperResolution()) return 'unavailable';
   if (input.renderState === 'observed') return 'active';
   if (input.renderState === 'not-observed' || input.renderState === 'unsupported' || input.renderState === 'unavailable' || input.renderState === 'disabled') return 'unavailable';
   if (input.pluginAvailable === false) return 'unavailable';

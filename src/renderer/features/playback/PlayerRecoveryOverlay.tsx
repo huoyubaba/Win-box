@@ -92,9 +92,9 @@ export function PlayerRecoveryOverlay(props: PlayerRecoveryOverlayProps) {
                     >
                       {currentCopyFeedback ? (currentCopyFeedback.copied ? '已复制诊断摘要' : '重新复制诊断摘要') : '复制诊断摘要'}
                     </button>
-                    <span role="status" aria-live="polite">
+                    <output aria-live="polite">
                       {currentCopyFeedback ? (currentCopyFeedback.copied ? '已隐藏链接和凭据。' : '复制失败，请稍后重试。') : ''}
-                    </span>
+                    </output>
                   </div>
                 )}
                 {diagnosticHistory.length > 0 && (

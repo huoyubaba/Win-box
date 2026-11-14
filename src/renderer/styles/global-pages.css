@@ -81,6 +81,7 @@
 .vp-subdot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: #5be08b; }
 .vp-subpanel { position: absolute; right: 12px; bottom: 60px; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); max-height: 280px; overflow-x: hidden; overflow-y: auto; z-index: 20;
   color: var(--text-primary, var(--text)); background: var(--surface-elevated, var(--surface-3)); border: 1px solid var(--border-strong, var(--border)); border-radius: 10px; padding: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+dialog.vp-subpanel[open] { margin: 0; }
 .vp-popup-anchor { position: relative; display: inline-flex; align-items: center; flex: none; }
 .vp-panelhost { position: absolute; left: 50%; bottom: 100%; padding-bottom: 8px; z-index: 20; }
 .vp-panelhost .vp-subpanel { position: static; box-sizing: border-box; max-width: 100%; max-height: min(380px, calc(100vh - 140px)); }

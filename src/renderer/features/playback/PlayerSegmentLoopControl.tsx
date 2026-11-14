@@ -30,13 +30,12 @@ export function PlayerSegmentLoopControl(model: PlayerSegmentLoopControlModel) {
         {model.active && <span className="vp-subdot" />}
       </button>
       {model.open && model.available && (
-        <section
+        <dialog open
           id={panelId}
           className="vp-subpanel vp-skippanel vp-segment-panel"
-          role="dialog"
           aria-label="片段循环"
+          data-prevent-player-double-click
           onPointerDown={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
           onKeyDown={event => {
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -64,7 +63,7 @@ export function PlayerSegmentLoopControl(model: PlayerSegmentLoopControlModel) {
             <button type="button" className="vsp-btn" disabled={!canSetEnd} onClick={model.onSetEnd}>设 B · {model.formatTime(model.currentTime)}</button>
             <button type="button" className="vsp-btn" disabled={model.start == null && model.end == null} onClick={model.onClear}>清除</button>
           </div>
-        </section>
+        </dialog>
       )}
     </>
   );

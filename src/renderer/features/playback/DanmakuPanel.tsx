@@ -59,6 +59,21 @@ export function DanmakuPanel({
               <span className="muted vsp-message">{message || (activeEpisodeId != null ? '已加载' : '')}</span>
             </div>
             <div className="vsp-row vsp-control-row vsp-region-row">
+              <span className="muted vsp-label">引擎</span>
+              {(['danmujs', 'canvas'] as const).map((eng) => (
+                <button
+                  key={eng}
+                  type="button"
+                  className={`vsp-btn${(settings.engine || 'danmujs') === eng ? ' active' : ''}`}
+                  aria-pressed={(settings.engine || 'danmujs') === eng}
+                  onClick={() => onSettingsCommand({ type: 'select-engine', engine: eng })}
+                  title={eng === 'danmujs' ? '字节跳动开源 GPU CSS3 加速引擎（防碰撞重叠）' : '传统 Canvas 渲染器'}
+                >
+                  {eng === 'danmujs' ? 'Danmu.js' : 'Canvas'}
+                </button>
+              ))}
+            </div>
+            <div className="vsp-row vsp-control-row vsp-region-row">
               <span className="muted vsp-label">区域</span>
               {(['full', 'half', 'quarter'] as const).map((region) => (
                 <button

@@ -15,7 +15,7 @@ export function pickCover(i: CoverPickInput): string {
   return i.douban?.trim() || '';
 }
 
-export interface CoverRequest { name: string; year?: string; pic?: string }
+export interface CoverRequest { name: string; year?: string; pic?: string; fallbackPics?: string[] }
 export interface CoverResolver {
   hasTmdb: boolean;
   query: (provider: 'tmdb' | 'douban') => Promise<string>;
@@ -35,8 +35,10 @@ export async function resolveCover(input: CoverRequest, resolver: CoverResolver)
     const tmdb = await lookup('tmdb');
     if (tmdb) return tmdb;
   }
-  const source = input.pic?.trim() || '';
-  if (source) {
+  const sources = [input.pic, ...(input.fallbackPics || [])]
+    .map((url) => url?.trim() || '')
+    .filter((url, index, all) => !!url && all.indexOf(url) === index);
+  for (const source of sources) {
     const direct = await usable(source);
     if (direct) return direct;
     const relay = resolver.relay(source);

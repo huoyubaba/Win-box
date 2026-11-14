@@ -9,10 +9,12 @@ import DanmakuOverlay from '../../components/DanmakuOverlay';
 import { PlayerTechnicalPanels } from './PlayerTechnicalPanels';
 import { PlayerStatusOverlays } from './PlayerStatusOverlays';
 import { PlayerControlsBar } from './PlayerControlsBar';
+import { XgPlayerSurface } from './xgplayer/XgPlayerSurface';
 import type { VideoPlayerPresenterModel } from './VideoPlayerPresenter';
 import type { PlayerMediaSessionPort } from './application/playerMediaSession';
 import { readMpvMediaSessionPlaybackState } from './application/playerMediaSession';
 import { usePlayerMediaSession } from './usePlayerMediaSession';
+import { playerEngineRegistry } from './application/playerEngineStrategy';
 
 export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOverlay, suppressPlaybackFailure = false, mediaSessionPort = null }: {
   model: VideoPlayerPresenterModel;
@@ -25,6 +27,7 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
   const { canPrev, canNext, onPrev, onNext } = navigation;
   const { videoRef: ref, containerRef: wrapRef, controlsVisible: ui, full, fit, subFont, subBottom, onPointerActivity: poke, onPointerLeave: hideIfNoPanel, onDoubleClick: onSurfaceDoubleClick, onTogglePlayback: onSurfaceClick, onBoostMouseDown } = surface;
   const { kernel, mpvTimeRef, mpvSizeRef, paused, currentTime: cur, duration: dur, resolution: resText } = playback;
+  const engineStrategy = playerEngineRegistry.getOrFallback(kernel);
   const { items: dmItems, enabled: dmEnabled, settings: dmCfg } = danmaku;
   const { position, menuRef, infoOpen, actions: contextActions } = contextMenu;
   const playerContextMenu = { position, menuRef, onContextMenu: surface.onContextMenu };
@@ -33,7 +36,7 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
   const { skip: skipToast, boost: boostTip, commandError } = toast;
   const statusProps = status;
   const playerControlsModel = controls;
-  const mpvMediaSessionState = kernel === 'mpv'
+  const mpvMediaSessionState = engineStrategy.isMpvNative
     ? readMpvMediaSessionPlaybackState({
       readiness: capabilitySummary.readiness,
       loading: playback.loading,
@@ -49,7 +52,7 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
 
   usePlayerMediaSession({
     port: mediaSessionPort,
-    active: (kernel === 'html5' || kernel === 'mpv') && media.kind === 'video' && Boolean(url),
+    active: (kernel === 'html5' || engineStrategy.isMpvNative) && media.kind === 'video' && Boolean(url),
     videoRef: ref,
     sourceKey: url,
     metadata: mediaSessionMetadata,
@@ -59,7 +62,7 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
     runtimePlaybackState: mpvMediaSessionState,
     actions: {
       play: () => {
-        if (kernel === 'mpv') {
+        if (engineStrategy.isMpvNative) {
           if (paused) onSurfaceClick();
           return;
         }
@@ -67,7 +70,7 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
         if (video?.paused) void video.play().catch(() => undefined);
       },
       pause: () => {
-        if (kernel === 'mpv') {
+        if (engineStrategy.isMpvNative) {
           if (!paused) onSurfaceClick();
           return;
         }
@@ -132,7 +135,11 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
       style={{ '--sub-font': `${subFont}px`, '--sub-bottom': `${subBottom}px` } as CSSProperties}
       onMouseMove={poke}
       onMouseLeave={hideIfNoPanel}
-      onDoubleClick={onSurfaceDoubleClick}
+      onDoubleClick={(event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest('[data-prevent-player-double-click]')) return;
+        onSurfaceDoubleClick(event);
+      }}
       onContextMenu={playerContextMenu.onContextMenu}
     >
       {/* ★ 2026-09-26：画面比例（用户要求）—— video 包进 stage/ratio 两层：
@@ -144,26 +151,40 @@ export const VideoPlayerView = memo(function VideoPlayerView({ model, statusOver
         className={`vp-stage fit-${fit}`}
       >
         <div className="vp-ratio">
-          {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- Downloaded subtitles are attached with video.addTextTrack. */}
-          <video ref={ref} style={{ width: '100%', height: '100%' }} playsInline />
+          {kernel === 'xgplayer' ? (
+            <XgPlayerSurface
+              url={url}
+              autoplay={!paused}
+              startTime={cur}
+              volume={controls.volume.volume}
+              playbackRate={controls.rate.rate}
+              fit={fit}
+            />
+          ) : (
+            /* oxlint-disable-next-line jsx-a11y/media-has-caption -- Downloaded subtitles are attached with video.addTextTrack. */
+            <video ref={ref} style={{ width: '100%', height: '100%' }} playsInline />
+          )}
         </div>
-        <button
-          type="button"
-          className="vp-stage-toggle"
-          aria-label={paused ? '播放' : '暂停'}
-          aria-pressed={!paused}
-          onClick={onSurfaceClick}
-          onMouseDown={onBoostMouseDown}
-        />
+        {kernel !== 'xgplayer' && (
+          <button
+            type="button"
+            className="vp-stage-toggle"
+            aria-label={paused ? '播放' : '暂停'}
+            aria-pressed={!paused}
+            onClick={onSurfaceClick}
+            onMouseDown={onBoostMouseDown}
+          />
+        )}
         {isValidElement(statusOverlay)
           ? cloneElement(statusOverlay as ReactElement<Record<string, unknown>>, { currentPosition: controls.currentTime })
           : statusOverlay}
       </div>
-      {/* 弹幕叠加层（canvas，全屏区域，不拦截鼠标；fit 决定绘制区是否避让宽银幕黑边）
+      {/* 弹幕叠加层（danmujs / canvas，全屏区域，不拦截鼠标；fit 决定绘制区是否避让宽银幕黑边）
           ★ 2026-10-08 MPV 内核：时间/画面尺寸由主进程事件驱动（mpv 子窗口在 Chromium 之下，覆盖层仍在其上） */}
       <DanmakuOverlay
+        engine={dmCfg.engine}
         videoRef={ref}
-        mpv={kernel === 'mpv' ? { time: mpvTimeRef, size: mpvSizeRef } : null}
+        mpv={engineStrategy.isMpvNative ? { time: mpvTimeRef, size: mpvSizeRef } : null}
         items={dmItems}
         enabled={dmEnabled}
         fit={fit}

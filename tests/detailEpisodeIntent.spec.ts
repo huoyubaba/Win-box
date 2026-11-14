@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 type AstNode = { type: string; start: number | null; end: number | null; [key: string]: unknown };
 const source = readFileSync(new URL('../src/renderer/pages/DetailPage.tsx', import.meta.url), 'utf8');
+const detailPresenterSource = readFileSync(new URL('../src/renderer/features/detail/useDetailPagePresenter.ts', import.meta.url), 'utf8');
+const detailViewSource = readFileSync(new URL('../src/renderer/pages/DetailPageView.tsx', import.meta.url), 'utf8');
 const file = parse(source, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
 const playbackSource = readFileSync(new URL('../src/renderer/features/detail/useDetailPlaybackController.ts', import.meta.url), 'utf8');
 const playbackFile = parse(playbackSource, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
@@ -77,7 +79,7 @@ describe('detail episode playback intent', () => {
   });
 
   it('封面与背景加载不进入播放链路，简介仍展示源数据', () => {
-    for (const content of [source, playbackSource, playerSessionSource]) {
+    for (const content of [source, detailPresenterSource, detailViewSource, playbackSource, playerSessionSource]) {
       const calls = callsOnClient(content);
       expect(calls).not.toContain('metaSearch');
       expect(calls).not.toContain('metaExtra');
@@ -88,8 +90,8 @@ describe('detail episode playback intent', () => {
     expect(callsOnClient(playbackSource)).not.toContain('play');
     expect(callsOnClient(playbackAdapterSource)).toContain('play');
     expect(textOf(findFunction('play', playbackFile), playbackSource)).not.toMatch(/useCovers|metaSearch|metaDiscoverImages/);
-    expect(source).toContain("pic: detail?.pic || fromListPic || ''");
-    expect(source).toContain("const introText = (detail?.des || '').trim()");
+    expect(detailPresenterSource).toContain("pic: detail?.pic || fromListPic || ''");
+    expect(detailPresenterSource).toContain("const introText = (detail?.des || '').trim()");
   });
 
   it('single-click updates selection without switching or opening a player', () => {
@@ -100,7 +102,8 @@ describe('detail episode playback intent', () => {
 
   it('double-click submits the clicked global index, not the asynchronous selection state', () => {
     expect(episodeListSource).toContain('onDoubleClick={() => onPlayEpisode(globalIndex)}');
-    expect(source).toContain('onPlayEpisode={(index) => { void play(index); }}');
+    expect(detailPresenterSource).toContain('onPlayEpisode: (index?: number) => { void play(index); }');
+    expect(detailViewSource).toContain('onPlayEpisode={(index) => onPlayEpisode(index)}');
     const play = findFunction('play', playbackFile);
     const parameters = play.params as AstNode[];
     const first = parameters[0];
@@ -115,8 +118,8 @@ describe('detail episode playback intent', () => {
   });
 
   it('the play button calls play rather than passing the MouseEvent as an episode index', () => {
-    expect(source).not.toContain('onClick={play}');
-    expect(source).toContain('onClick={() => { void play(); }}');
+    expect(detailViewSource).not.toContain('onClick={play}');
+    expect(detailViewSource).toContain('onClick={() => onPlayEpisode()}');
   });
 
   it('main-window playback handoff carries the complete episode context', () => {

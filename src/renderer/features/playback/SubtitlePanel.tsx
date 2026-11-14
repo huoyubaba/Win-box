@@ -90,7 +90,7 @@ export function SubtitlePanel({
                 <button className="vsp-btn" title="重置同步" disabled={syncCapability.state !== 'available'} onClick={() => onAppearanceCommand({ type: 'reset-offset' })}>重置</button>
               </div>
             </div>
-            <div className="vsp-hint" role="status">{syncCapability.explanation}</div>
+            <output className="vsp-hint">{syncCapability.explanation}</output>
             <div className="vsp-row vsp-field-row" style={{ marginBottom: 6 }}>
               <input
                 className="vsp-input"

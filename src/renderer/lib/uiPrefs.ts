@@ -45,6 +45,24 @@ export function useWaterfall(): boolean {
   return useSyncExternalStore(subscribeWaterfall, getWaterfall, () => false);
 }
 
+const KEY_SIDEBAR_COLLAPSED = 'wb_sidebar_collapsed';
+const subscribeSidebarCollapsed = (notify: () => void): (() => void) => subscribePreference(KEY_SIDEBAR_COLLAPSED, notify);
+
+export function getSidebarCollapsed(): boolean {
+  return readPreference(KEY_SIDEBAR_COLLAPSED) === '1';
+}
+
+export function setSidebarCollapsed(v: boolean): void {
+  writePreference(KEY_SIDEBAR_COLLAPSED, v ? '1' : '0');
+}
+
+/** React Hook：订阅并切换桌面端侧边栏折叠模式（无直接访问 localStorage，走偏好适配器） */
+export function useSidebarCollapsed(): [boolean, () => void] {
+  const collapsed = useSyncExternalStore(subscribeSidebarCollapsed, getSidebarCollapsed, () => false);
+  const toggle = () => setSidebarCollapsed(!getSidebarCollapsed());
+  return [collapsed, toggle];
+}
+
 /**
  * ★ 2026-10-08（用户要求「整体重做界面视觉与动效交互」）：**界面动效偏好**。
  *   Windows 的「动画效果」是系统级开关（`prefers-reduced-motion`）——本机实测该开关为关时，

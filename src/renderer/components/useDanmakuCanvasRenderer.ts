@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { danmakuArea, eachScrollDraw, layoutDanmaku, scrollDrawStart, type TextMeasurer } from '../../engine/danmaku/layout';
-import type { DanmakuItem, DanmakuRegion } from '../../shared/danmaku';
+import type { DanmakuAppearancePreferences, DanmakuItem } from '../../shared/danmaku';
 import { DanmakuBitmapCache, type BitmapEntry } from '../lib/danmakuBitmap';
 import { clearDanmakuCanvas, prepareDanmakuCanvas } from '../lib/danmakuCanvas';
 import { createCanvasTextMeasurement } from './danmakuCanvasMeasurement';
@@ -48,18 +48,11 @@ function createDanmakuBitmapCache(measure: TextMeasurer): DanmakuBitmapCache<HTM
   });
 }
 
-export interface DanmakuOverlayProps {
+export interface DanmakuOverlayProps extends DanmakuAppearancePreferences {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   /** mpv advances through the main-process clock because its native surface has no HTML media timeline. */
   mpv?: { time: React.RefObject<number>; size: React.RefObject<{ w: number; h: number }> } | null;
   items: DanmakuItem[];
-  enabled: boolean;
-  region: DanmakuRegion;
-  fontSize: number;
-  opacity: number;
-  density: number;
-  speed: number;
-  offset: number;
   /** When contain is active, keep danmaku inside the video image and out of letterbox bars. */
   fit?: string;
 }

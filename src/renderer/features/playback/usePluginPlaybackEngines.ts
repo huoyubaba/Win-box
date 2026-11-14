@@ -30,6 +30,7 @@ export function usePluginPlaybackEngines(active: boolean, url: string, mpv: MpvS
   const usable = useMemo(() => engines.filter(item => item.ready && enabled[item.id] === true && !(failure.url === url && failure.id === item.id)).map(item => item.id), [engines, enabled, failure, url]);
   const choices = useMemo<KernelChoice[]>(() => [
     { id: 'html5', label: '标准播放', note: '适合常见视频，直接在应用内播放' },
+    { id: 'xgplayer', label: '西瓜播放 (xgplayer)', note: '字节跳动开源工业级内核，原生流媒体解封装与低延迟' },
     ...(mpv?.available ? [{ id: 'mpv' as const, label: '兼容播放', note: '标准播放有声无画或格式不支持时尝试；使用 MPV' }] : []),
     ...engines.filter(item => usable.includes(item.id)).map(item => ({
       id: item.id as Kernel,

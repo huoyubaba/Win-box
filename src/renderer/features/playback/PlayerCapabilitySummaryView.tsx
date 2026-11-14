@@ -12,9 +12,9 @@ export function PlayerCapabilitySummaryView({ summary, onClose }: { summary: Pla
     <section className="vp-capability-summary" aria-labelledby="vp-capability-summary-title">
       <header className="vp-capability-summary__header">
         <h2 id="vp-capability-summary-title">当前播放器能力</h2>
-        <span className="vp-capability-summary__readiness" data-state={summary.readiness} role="status" aria-live="polite">
+      <output className="vp-capability-summary__readiness" data-state={summary.readiness} aria-live="polite">
           {summary.engineLabel} · {READINESS_LABEL[summary.readiness]}
-        </span>
+      </output>
         <button type="button" className="vp-inf-x" title="关闭能力面板" aria-label="关闭能力面板" onClick={onClose}>×</button>
       </header>
       <dl className="vp-capability-summary__rows">

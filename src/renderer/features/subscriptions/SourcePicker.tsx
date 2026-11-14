@@ -45,7 +45,7 @@ export default function SourcePicker({ sites, current, onPick, port, variant = '
   const list = sites ?? ownSites;
   const cur = current ?? ownKey;
   const [showEmptyProfiles, setShowEmptyProfiles] = useState(false);
-  const srcColRef = useRef<HTMLDivElement | null>(null);
+  const srcColRef = useRef<HTMLFieldSetElement | null>(null);
   /** ★ 2026-10-16（用户要求「展开即定位当前所在的源」）：当前源那一行的 DOM（定位用，见上面 effect） */
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -147,7 +147,7 @@ export default function SourcePicker({ sites, current, onPick, port, variant = '
           />
           <div className="srcpick-cols">
             {pane && multi && (
-              <div className="srcpick-col-sub" role="group" aria-label="子仓，点选后查看该子仓的站点">
+              <fieldset className="srcpick-col-sub ui-a11y-fieldset" aria-label="子仓，点选后查看该子仓的站点">
                 <div className="srcpick-col-heading">
                   <span>子仓</span>
                   {emptyProfileCount > 0 && (
@@ -201,12 +201,11 @@ export default function SourcePicker({ sites, current, onPick, port, variant = '
                     </div>
                   );
                 })}
-              </div>
+              </fieldset>
             )}
-            <div
+            <fieldset
               className="srcpick-col-src"
               ref={srcColRef}
-              role="group"
               aria-label={pane && pane.id !== views?.activeId ? '站点，选中后切换到该子仓和站点' : '站点，选中后切换当前内容'}
             >
               <div className="srcpick-col-heading">站点{pane && pane.id !== views?.activeId ? ' · 选中后切换子仓与站点' : ' · 选中后切换当前内容'}</div>
@@ -229,7 +228,7 @@ export default function SourcePicker({ sites, current, onPick, port, variant = '
                   {paneIsActive && s.key === cur && <span className="srcpick-item-state current">当前</span>}
                 </button>
               ))}
-            </div>
+            </fieldset>
           </div>
         </section>, document.body,
       )}

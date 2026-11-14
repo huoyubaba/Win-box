@@ -1,15 +1,5 @@
-import { POSTER_SIZE_OPTIONS, type PosterSize } from '../../shared/posterSize';
-import './poster-size.css';
+// src/renderer/components/PosterSizeControl.tsx
+// 门面再导出：物理组件已按原子设计原则下沉至 src/renderer/components/atoms/PosterSizeControl.tsx
 
-interface PosterSizeControlProps {
-  size: PosterSize;
-  onChange(size: PosterSize): void;
-}
-
-export default function PosterSizeControl({ size, onChange }: PosterSizeControlProps) {
-  return <label className="poster-size-control"><span>海报</span>
-    <select aria-label="海报大小" value={size} onChange={event => onChange(event.currentTarget.value as PosterSize)}>
-      {POSTER_SIZE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </label>;
-}
+export * from './atoms/PosterSizeControl';
+export { default } from './atoms/PosterSizeControl';

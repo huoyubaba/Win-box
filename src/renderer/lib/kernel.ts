@@ -14,10 +14,10 @@
 import { detectMediaKind } from './mediaKind';
 import { resolvePlayTarget } from './playTarget';
 
-/** 本次播放实际使用的内核（内置 2 + 插件引擎 `engine:<contributeId>`） */
-export type Kernel = 'html5' | 'mpv' | `engine:${string}`;
-/** 用户偏好：auto = 按资源形态自动；html5/mpv/`engine:*` = 显式指定（手动切换后记住） */
-export type KernelPref = 'auto' | 'html5' | 'mpv' | `engine:${string}`;
+/** 本次播放实际使用的内核（内置 3 + 插件引擎 `engine:<contributeId>`） */
+export type Kernel = 'html5' | 'xgplayer' | 'mpv' | `engine:${string}`;
+/** 用户偏好：auto = 按资源形态自动；html5/xgplayer/mpv/`engine:*` = 显式指定（手动切换后记住） */
+export type KernelPref = 'auto' | 'html5' | 'xgplayer' | 'mpv' | `engine:${string}`;
 
 /** 插件引擎内核值前缀（`engine:<contributeId>`） */
 export const ENGINE_PREFIX = 'engine:';
@@ -67,6 +67,7 @@ function autoKernel(url: string, opts: KernelOptions): Kernel {
 export function resolveKernel(pref: KernelPref, url: string, opts: KernelOptions): Kernel {
   const engines = opts?.engines ?? [];
   if (pref === 'html5') return 'html5';
+  if (pref === 'xgplayer') return 'xgplayer';
   if (isEngineKernel(pref)) return engines.includes(pref) ? pref : autoKernel(url, opts);
   if (pref === 'mpv') return opts?.mpvAvailable ? 'mpv' : 'html5';
   return autoKernel(url, opts);

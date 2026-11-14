@@ -91,12 +91,12 @@ export function HomeSearchResultsView({
       />
 
       {wideSearch && view.items.length > 1 && (
-        <div className="search-result-view-options" role="group" aria-label="搜索结果展示方式">
+        <fieldset className="search-result-view-options ui-a11y-fieldset" aria-label="搜索结果展示方式">
           <span>展示方式</span>
           <button type="button" aria-pressed={!groupByWork} onClick={() => onGroupByWork(false)}>逐条显示</button>
           <button type="button" aria-pressed={groupByWork} onClick={() => onGroupByWork(true)}>同名跨源聚合</button>
           {groupByWork && <small>仅合并规范化后完全同名、年份明确且一致的跨源结果；同源重复和不同版本仍分开。</small>}
-        </div>
+        </fieldset>
       )}
 
       {view.items.length > 0 ? (

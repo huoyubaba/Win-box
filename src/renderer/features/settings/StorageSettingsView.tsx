@@ -49,6 +49,34 @@ function ServerTable({ servers, busy, onEdit, onRemove }: {
 export function StorageSettingsView({ model, actions }: StorageSettingsViewProps) {
   return (
     <>
+      <div
+        className="card"
+        style={{
+          padding: 20,
+          marginBottom: 20,
+          background: 'linear-gradient(135deg, rgba(64, 150, 255, 0.08), rgba(114, 46, 209, 0.08))',
+          border: '1px solid rgba(64, 150, 255, 0.25)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>🎬</span> 统一影视媒体库
+            </h3>
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+              支持无缝接入本地文件夹、局域网 SMB 共享、Emby、Jellyfin、阿里云盘与 WebDAV NAS，提供作品聚类海报墙、削刮匹配与播放故障转移。
+            </p>
+          </div>
+          <a
+            href="#/storage"
+            className="button primary"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 6, fontWeight: 600 }}
+          >
+            进入媒体库管理 →
+          </a>
+        </div>
+      </div>
+
       <div className="card" style={{ padding: 20, marginBottom: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="import-heading"><h3>{model.draft.id ? '编辑存储' : '添加存储'}</h3><p>连接 WebDAV 服务，在「存储」页浏览和播放视频。</p></div>

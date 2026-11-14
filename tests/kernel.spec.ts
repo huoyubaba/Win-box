@@ -48,6 +48,8 @@ describe('resolveKernel · 偏好 × 可用性 × 资源形态', () => {
   it('显式偏好优先（手动切换后记住）', () => {
     expect(resolveKernel('mpv', mp4, withMpv)).toBe('mpv');
     expect(resolveKernel('html5', mkv, withMpv)).toBe('html5');
+    expect(resolveKernel('xgplayer', mp4, withMpv)).toBe('xgplayer');
+    expect(resolveKernel('xgplayer', mkv, noEngines)).toBe('xgplayer');
   });
 
   it('auto：按资源形态（mkv → mpv；mp4 → html5）', () => {

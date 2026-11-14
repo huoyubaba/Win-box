@@ -25,7 +25,7 @@ export function useCovers(items: CoverItem[], enabled = true, sourceFirst = fals
   }, [failed]);
   const covers = useRef(new Map<string, string>());
   const publishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const signature = JSON.stringify(items.map(({ id, name, year, pic }) => [id, name, year, pic]));
+  const signature = JSON.stringify(items.map(({ id, name, year, pic, fallbackPics }) => [id, name, year, pic, fallbackPics]));
   // Only display fields belong to this signature; avoid cloning and parsing the full list per render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableItems = useMemo(() => items.map((item) => ({ ...item })), [signature]);
@@ -59,12 +59,12 @@ export function useCovers(items: CoverItem[], enabled = true, sourceFirst = fals
     };
   }, [lookupCoordinator, settingsChanges]);
 
-  const itemKey = (item: CoverItem): string => JSON.stringify([settings?.key, item.id, item.name, item.year, item.pic]);
+  const itemKey = (item: CoverItem): string => JSON.stringify([settings?.key, item.id, item.name, item.year, item.pic, item.fallbackPics]);
   useEffect(() => {
     if (!enabled || !settings) return;
     let alive = true;
     for (const item of stableItems) {
-      const key = JSON.stringify([settings.key, item.id, item.name, item.year, item.pic]);
+      const key = JSON.stringify([settings.key, item.id, item.name, item.year, item.pic, item.fallbackPics]);
       if (covers.current.has(key)) continue;
       // Keep source covers in discovery lists and let the browser's native lazy loading decide when to fetch.
       if (sourceFirst && item.pic?.trim() && !failedByItem.get(key)?.has(item.pic.trim())) continue;

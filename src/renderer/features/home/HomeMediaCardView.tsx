@@ -25,7 +25,7 @@ export function HomeMediaCardView({
       <div className="card">
         <div className="media-poster">
           {pic
-            ? <img src={pic} alt="" onError={onImageError} loading="lazy" decoding="async" />
+            ? <img src={pic} alt="" onError={onImageError} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
             : <div className="no-cover">暂无封面</div>}
           {remarks && <span className="badge">{remarks}</span>}
         </div>

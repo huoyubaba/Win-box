@@ -2,6 +2,8 @@ import { memo, useEffect, useRef, type PointerEvent } from 'react';
 import type { PlayerProgressBarModel } from './presentation/PlayerControlModels';
 import { usePlayerProgressBarPresenter } from './usePlayerProgressBarPresenter';
 
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- This custom progress timeline requires chapter-marker overlays and seek interactions that a native range input does not provide. */
+
 type PlayerProgressBarProps = PlayerProgressBarModel;
 
 export const PlayerProgressBar = memo(function PlayerProgressBar({
@@ -89,16 +91,16 @@ export const PlayerProgressBar = memo(function PlayerProgressBar({
       >
         <div className="vp-buffer" style={{ width: `${presenter.progress.buffered}%` }} />
         <div className="vp-played" style={{ width: `${presenter.progress.played}%` }} />
-        {presenter.markers.map(marker => (
-          <span
+        {presenter.markers.map(marker => {
+          return <span
             key={marker.id}
             className={`vp-progress-marker vp-progress-marker--${marker.kind}`}
             style={{ left: `${marker.percent}%` }}
             role="img"
             aria-label={`${marker.label} · ${formatTime(marker.time)}`}
             title={`${marker.label} · ${formatTime(marker.time)}`}
-          />
-        ))}
+          />;
+        })}
         {presenter.hover && (
           <>
             <div className="vp-hline" style={{ left: presenter.hover.x }} />
