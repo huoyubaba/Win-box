@@ -1,6 +1,6 @@
 // tests/tmdbProvider.spec.ts — TMDB 元数据补全的纯函数测试（解析/缓存键/名称规范化，不依赖网络）
 import { describe, expect, it } from 'vitest';
-import { parseTmdbSearch, metaCacheKey, metaQueryName, metaQueryVariants, truncAtYear, parseTmdbExtras, toDiscoverItems, parseGenreList, parseGenrePage, titleMatches, parseTmdbImages, resolveTmdbBoardPath } from '../src/main/meta/tmdbProvider';
+import { parseTmdbSearch, metaCacheKey, metaQueryName, metaQueryVariants, truncAtYear, parseTmdbExtras, toDiscoverItems, parseGenreList, parseGenrePage, titleMatches, parseTmdbImages, resolveTmdbBoardPath, parseTmdbPersonProfile, parseTmdbCollection } from '../src/main/meta/tmdbProvider';
 import { TMDB_BOARDS, discoverBoardById } from '../src/shared/discoverBoards';
 
 // ★ 2026-09-24：发现页 Hero「横版剧照轮播」的图片解析（过滤 + 中文优先 + 评分排序 + 上限）
@@ -397,5 +397,85 @@ describe('TMDB 流媒体与年度高分榜单', () => {
     expect(board2028).toBeDefined();
     expect(board2028?.title).toBe('2028 年度高分电影');
     expect(board2028?.provider).toBe('tmdb');
+  });
+});
+
+describe('parseTmdbPersonProfile', () => {
+  it('正确解析演职员生平与履历作品', () => {
+    const personRaw = {
+      id: 12345,
+      name: '张若昀',
+      also_known_as: ['Ruoyun Zhang'],
+      profile_path: '/zhang.jpg',
+      gender: 2,
+      birthday: '1988-08-24',
+      place_of_birth: '中国, 北京',
+      known_for_department: 'Acting',
+      biography: '中国内地男演员，毕业于北京电影学院。',
+    };
+    const creditsRaw = {
+      cast: [
+        {
+          id: 101,
+          title: '庆余年',
+          media_type: 'tv',
+          first_air_date: '2019-11-26',
+          character: '范闲',
+          vote_average: 8.5,
+          poster_path: '/qingyunian.jpg',
+        },
+        {
+          id: 102,
+          title: '雪中悍刀行',
+          media_type: 'tv',
+          first_air_date: '2021-12-15',
+          character: '徐凤年',
+          vote_average: 7.8,
+          poster_path: '/xuezhong.jpg',
+        },
+      ],
+      crew: [],
+    };
+
+    const res = parseTmdbPersonProfile(personRaw, creditsRaw);
+    expect(res.id).toBe(12345);
+    expect(res.name).toBe('张若昀');
+    expect(res.originalName).toBe('Ruoyun Zhang');
+    expect(res.gender).toBe('男');
+    expect(res.birthday).toBe('1988-08-24');
+    expect(res.placeOfBirth).toBe('中国, 北京');
+    expect(res.biography).toContain('北京电影学院');
+    expect(res.avatar).toContain(encodeURIComponent('https://image.tmdb.org/t/p/w342/zhang.jpg'));
+    expect(res.credits).toHaveLength(2);
+    // 默认按年份倒序
+    expect(res.credits[0].title).toBe('雪中悍刀行');
+    expect(res.credits[0].character).toBe('徐凤年');
+    expect(res.credits[1].title).toBe('庆余年');
+    expect(res.credits[1].character).toBe('范闲');
+  });
+});
+
+describe('parseTmdbCollection', () => {
+  it('正确解析系列合集与关联各部影片', () => {
+    const colRaw = {
+      id: 999,
+      name: '流浪地球系列',
+      overview: '中国科幻电影系列。',
+      poster_path: '/col_poster.jpg',
+      parts: [
+        { id: 1, title: '流浪地球', release_date: '2019-02-05', vote_average: 8.0, poster_path: '/wandering1.jpg' },
+        { id: 2, title: '流浪地球2', release_date: '2023-01-22', vote_average: 8.3, poster_path: '/wandering2.jpg' },
+      ],
+    };
+
+    const res = parseTmdbCollection(colRaw);
+    expect(res).not.toBeNull();
+    expect(res?.id).toBe(999);
+    expect(res?.name).toBe('流浪地球系列');
+    expect(res?.parts).toHaveLength(2);
+    expect(res?.parts[0].title).toBe('流浪地球');
+    expect(res?.parts[0].year).toBe(2019);
+    expect(res?.parts[1].title).toBe('流浪地球2');
+    expect(res?.parts[1].year).toBe(2023);
   });
 });

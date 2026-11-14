@@ -108,8 +108,11 @@ export function parseBangumiCalendar(json: unknown): DiscoverItem[] {
       if (!name || seen.has(name)) continue;
       seen.add(name);
 
-      const raw = String(it?.images?.large || it?.images?.common || it?.images?.medium || it?.images?.small || '');
-      const poster = /^https?:\/\//i.test(raw) ? `${LOCAL_PROXY_BASE}/img?${new URLSearchParams({ u: raw, ref: 'https://bgm.tv/' })}` : '';
+      const imageUrls = ['large', 'common', 'medium', 'small', 'grid']
+        .map((size) => normalizeBangumiImageUrl(it?.images?.[size]))
+        .filter((url, index, all) => !!url && all.indexOf(url) === index);
+      const posterUrls = imageUrls.map((raw) => `${LOCAL_PROXY_BASE}/img?${new URLSearchParams({ u: raw, ref: 'https://bgm.tv/' })}`);
+      const poster = posterUrls[0] || '';
       const y = String(it?.air_date || '').match(/\b(19|20)\d{2}\b/)?.[0];
       const rating = Number(it?.rating?.score);
 
@@ -117,12 +120,38 @@ export function parseBangumiCalendar(json: unknown): DiscoverItem[] {
         title: name,
         year: y ? Number(y) : '',
         poster,
+        ...(posterUrls.length > 1 ? { posterFallbacks: posterUrls.slice(1) } : {}),
         mediaType: 'tv',
         ...(Number.isFinite(rating) && rating > 0 && rating <= 10 ? { rating } : {}),
       });
     }
   }
   return items;
+}
+
+function normalizeBangumiImageUrl(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (raw.startsWith('http://')) return `https://${raw.slice(7)}`;
+  return /^https?:\/\//i.test(raw) ? raw : '';
+}
+
+export function normalizeImdbImageUrl(value: unknown): { poster: string; fallbacks: string[] } {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw || !/^https?:\/\//i.test(raw)) return { poster: '', fallbacks: [] };
+  const toProxy = (u: string) => `${LOCAL_PROXY_BASE}/img?${new URLSearchParams({ u, ref: 'https://www.imdb.com/' })}`;
+  // Amazon/IMDb CDN (m.media-amazon.com) original raw images ending with ._V1_.jpg can be up to 5-10MB (e.g. Breaking Bad 4.3MB, The Wire 3.0MB),
+  // causing browser preload timeout (8s) and broken placeholder boxes.
+  // The ._V1_UX360_.jpg thumbnail variant is ~30-50KB (100x smaller) and loads in 20ms with crystal clear card fidelity.
+  if (/m\.media-amazon\.com\/images\//i.test(raw) && /\._V1_.*\.jpg$/i.test(raw)) {
+    const resized = raw.replace(/\._V1_.*\.jpg$/i, '._V1_UX360_.jpg');
+    return {
+      poster: toProxy(resized),
+      fallbacks: [toProxy(raw)],
+    };
+  }
+  return { poster: toProxy(raw), fallbacks: [] };
 }
 
 export function parseImdbItems(json: unknown, mediaType: 'movie' | 'tv'): DiscoverItem[] {
@@ -143,11 +172,10 @@ export function parseImdbItems(json: unknown, mediaType: 'movie' | 'tv'): Discov
     const rating = Number.isFinite(ratingVal) && ratingVal > 0 && ratingVal <= 10 ? ratingVal : undefined;
 
     const rawImg = String(it.image || it.poster || '');
-    const poster = /^https?:\/\//i.test(rawImg)
-      ? `${LOCAL_PROXY_BASE}/img?${new URLSearchParams({ u: rawImg, ref: 'https://www.imdb.com/' })}`
-      : '';
+    const { poster, fallbacks: posterFallbacks } = normalizeImdbImageUrl(rawImg);
 
-    const dateStr = String(it.datePublished || it.release_date || it.year || it.last_updated || '');
+    // Only extract true production/release year. Never use scraper/crawler timestamps (e.g. last_updated) as release year.
+    const dateStr = String(it.datePublished || it.release_date || it.year || it.releaseYear || it.startYear || '');
     const yearMatch = dateStr.match(/\b(19|20)\d{2}\b/);
     const year = yearMatch ? Number(yearMatch[0]) : '';
 
@@ -159,6 +187,7 @@ export function parseImdbItems(json: unknown, mediaType: 'movie' | 'tv'): Discov
       title,
       year,
       poster,
+      ...(posterFallbacks.length > 0 ? { posterFallbacks } : {}),
       mediaType,
       ...(rank !== undefined ? { rank } : {}),
       ...(rating !== undefined ? { rating } : {}),

@@ -104,7 +104,7 @@ describe('国内发现页数据契约', () => {
       {
         weekday: { id: 1, cn: '星期一' },
         items: [
-          { name: 'Anime Mon', name_cn: '周一动画', air_date: '2026-10-05', rating: { score: 8.5 }, images: { large: 'https://lain.bgm.tv/pic/cover/l/mon.jpg' } },
+          { name: 'Anime Mon', name_cn: '周一动画', air_date: '2026-10-05', rating: { score: 8.5 }, images: { large: 'http://lain.bgm.tv/pic/cover/l/mon.jpg' } },
         ],
       },
       {
@@ -123,6 +123,8 @@ describe('国内发现页数据契约', () => {
     });
     expect(items[0].poster).toContain('/img?');
     expect(items[0].poster).toContain('ref=https%3A%2F%2Fbgm.tv%2F');
+    // Verifies http:// is upgraded to https:// to avoid 301 round-trip failure
+    expect(items[0].poster).toContain(encodeURIComponent('https://lain.bgm.tv/pic/cover/l/'));
 
     const store = fixture();
     const fetcher = vi.fn(async (url: string) => url.includes('api.bgm.tv/calendar') ? calendar : douban);
@@ -140,7 +142,7 @@ describe('国内发现页数据契约', () => {
         name: 'The Shawshank Redemption',
         'IMDb Rating': 9.3,
         link: 'https://www.imdb.com/title/tt0111161/',
-        image: 'https://m.media-amazon.com/images/M/shawshank.jpg',
+        image: 'https://m.media-amazon.com/images/M/shawshank._V1_.jpg',
         datePublished: '1994-10-14',
       },
       {
@@ -151,10 +153,18 @@ describe('国内发现页数据契约', () => {
         image: 'https://m.media-amazon.com/images/M/godfather.jpg',
         datePublished: '1972-03-24',
       },
+      {
+        Rank: 3,
+        name: 'Breaking Bad',
+        'IMDb Rating': 9.5,
+        link: 'https://www.imdb.com/title/tt0903747/',
+        image: 'https://m.media-amazon.com/images/M/breaking_bad._V1_.jpg',
+        last_updated: '2026-11-06T05:37:56.970672',
+      },
     ];
 
     const parsed = parseImdbItems(rawMovies, 'movie');
-    expect(parsed).toHaveLength(2);
+    expect(parsed).toHaveLength(3);
     expect(parsed[0]).toMatchObject({
       title: 'The Shawshank Redemption',
       rank: 1,
@@ -163,8 +173,19 @@ describe('国内发现页数据契约', () => {
       imdbId: 'tt0111161',
       mediaType: 'movie',
     });
-    expect(parsed[0].poster).toContain('/img?');
+    // Verifies resizing _V1_ to UX360 thumbnail to prevent multi-megabyte freeze and preload timeout
+    expect(parsed[0].poster).toContain(encodeURIComponent('shawshank._V1_UX360_.jpg'));
+    expect(parsed[0].posterFallbacks?.[0]).toContain(encodeURIComponent('shawshank._V1_.jpg'));
     expect(parsed[0].poster).toContain('ref=https%3A%2F%2Fwww.imdb.com%2F');
+
+    // Item with only crawler last_updated timestamp must NOT be stamped with year 2026
+    expect(parsed[2]).toMatchObject({
+      title: 'Breaking Bad',
+      rank: 3,
+      rating: 9.5,
+      year: '',
+      imdbId: 'tt0903747',
+    });
 
     const store = fixture();
     const fetcher = vi.fn(async (url: string) => url.includes('movies.json') ? rawMovies : douban);
@@ -172,8 +193,8 @@ describe('国内发现页数据契约', () => {
     const boardPage = await provider.boardPage('imdb_top250_movie', 1);
     expect(boardPage.board.id).toBe('imdb_top250_movie');
     expect(boardPage.board.provider).toBe('imdb');
-    expect(boardPage.total).toBe(2);
-    expect(boardPage.items).toHaveLength(2);
+    expect(boardPage.total).toBe(3);
+    expect(boardPage.items).toHaveLength(3);
     expect(boardPage.items[0].title).toBe('The Shawshank Redemption');
   });
 });

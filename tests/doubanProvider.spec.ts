@@ -1,7 +1,7 @@
 // tests/doubanProvider.spec.ts — 豆瓣元数据兜底（仅中文片名、TMDB miss 时启用）
 // 不触网：纯函数（parseDoubanSearch/isCjkName）+ 缓存键前缀。
 import { describe, it, expect } from 'vitest';
-import { parseDoubanSearch, isCjkName, matchingDoubanCovers, DOUBAN_CACHE_PREFIX, doubanBreakerOpen, noteDoubanStatus, __resetDoubanBreakerForTest } from '../src/main/meta/doubanProvider';
+import { parseDoubanSearch, isCjkName, matchingDoubanCovers, DOUBAN_CACHE_PREFIX, doubanBreakerOpen, noteDoubanStatus, __resetDoubanBreakerForTest, parseDoubanCelebrity } from '../src/main/meta/doubanProvider';
 
 describe('豆瓣封面匹配', () => {
   it('跳过相关片和续集，按同名及年份消歧；支持外文片名', () => {
@@ -98,5 +98,48 @@ describe('豆瓣 403/429 熔断', () => {
     for (let i = 0; i < 5; i++) expect(noteDoubanStatus(404, i)).toBe(false);
     for (let i = 0; i < 5; i++) expect(noteDoubanStatus(500, i)).toBe(false);
     expect(doubanBreakerOpen(9)).toBe(false);
+  });
+});
+
+describe('parseDoubanCelebrity — 豆瓣影人详情', () => {
+  it('正确解析影人资料与代表作', () => {
+    const raw = {
+      id: '1274388',
+      name: '张若昀',
+      latin_name: 'Ruoyun Zhang',
+      avatar: { normal: 'https://img9.doubanio.com/view/celebrity/s_ratio_celebrity/public/p1484807490.65.webp' },
+      gender: '男',
+      birthday: '1988-08-24',
+      born_place: '中国,北京',
+      intro: '中国内地男演员。',
+      roles: ['演员', '配音'],
+      works: [
+        {
+          roles: ['演员 (饰 范闲)'],
+          subject: {
+            id: '26344547',
+            title: '庆余年 第一季',
+            year: '2019',
+            type: 'tv',
+            pic: { normal: 'https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2574677760.webp' },
+            rating: { value: 7.9 },
+          },
+        },
+      ],
+    };
+
+    const res = parseDoubanCelebrity(raw);
+    expect(res).not.toBeNull();
+    expect(res?.id).toBe('1274388');
+    expect(res?.name).toBe('张若昀');
+    expect(res?.originalName).toBe('Ruoyun Zhang');
+    expect(res?.gender).toBe('男');
+    expect(res?.birthday).toBe('1988-08-24');
+    expect(res?.placeOfBirth).toBe('中国,北京');
+    expect(res?.knownForDepartment).toBe('演员 / 配音');
+    expect(res?.credits).toHaveLength(1);
+    expect(res?.credits[0].title).toBe('庆余年 第一季');
+    expect(res?.credits[0].year).toBe(2019);
+    expect(res?.credits[0].voteAverage).toBe(7.9);
   });
 });

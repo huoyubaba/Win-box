@@ -13,6 +13,8 @@ import { MetadataService } from './MetadataService';
 import {
   tmdbSearchTitle,
   tmdbExtras,
+  tmdbPersonDetail,
+  tmdbCollection,
   tmdbSuggest,
   tmdbImages,
   tmdbDiscover,
@@ -24,7 +26,7 @@ import {
   setTmdbRuntime,
   hasUserTmdbKey,
 } from './tmdbProvider';
-import { doubanSearchTitle, doubanStills, doubanSuggest, DOUBAN_CACHE_PREFIX } from './doubanProvider';
+import { doubanCelebrity, doubanSearchTitle, doubanStills, doubanSuggest, DOUBAN_CACHE_PREFIX } from './doubanProvider';
 import { doubanExplorePage, doubanExploreVocabulary } from './doubanExplore';
 
 export interface CreateMetadataServiceOptions {
@@ -68,6 +70,8 @@ export function createMetadataService(options: CreateMetadataServiceOptions): Me
       suggest: (query) => tmdbSuggest(logger, query),
       searchTitle: (name, year) => tmdbSearchTitle(metaStore, logger, name, year),
       extras: (name, year) => tmdbExtras(metaStore, logger, name, year),
+      personDetail: (personId) => tmdbPersonDetail(logger, personId),
+      collection: (collectionId) => tmdbCollection(logger, collectionId),
       discover: (refresh) => tmdbDiscover(logger, refresh),
       boardPage: (id, page, refresh) => tmdbBoardPage(logger, id, page, refresh),
       genres: () => tmdbGenres(logger),
@@ -78,6 +82,7 @@ export function createMetadataService(options: CreateMetadataServiceOptions): Me
       titleVariants: metaQueryVariants,
       cacheKey: (name, year) => `${DOUBAN_CACHE_PREFIX}cover-v2:${metaCacheKey(name, year)}`,
       searchTitle: (name, year) => doubanSearchTitle(logger, name, year),
+      celebrity: (nameOrId) => doubanCelebrity(logger, nameOrId),
       stills: (doubanId) => doubanStills(logger, doubanId),
       explorePage: (query) => doubanExplorePage(logger, query),
       exploreVocabulary: () => doubanExploreVocabulary(logger),

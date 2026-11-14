@@ -7,7 +7,7 @@ import { request as undiciRequest, Agent } from 'undici';
 import { createDohAgent } from '../net/DnsResolver';
 import { dispatchChain } from '../net/proxy';
 import { LOCAL_PROXY_BASE } from '../../shared/constants';
-import type { Logger, MetaHit } from '../../shared/types';
+import type { Logger, MetaHit, PersonCreditItem, PersonProfile } from '../../shared/types';
 import type { MetaSuggestion } from '../../shared/meta';
 
 // ★ 2026-09-23：豆瓣是**国内**站点，走系统 DNS 直连更快更稳（DoH 只是为 TMDB 这类被污染域名准备的）；
@@ -275,6 +275,118 @@ export async function doubanStills(logger: Logger, doubanId: string): Promise<st
   } catch (e) {
     logger.w?.(`meta:豆瓣剧照 失败 ${(e as Error).message}`);
     return [];
+  }
+}
+
+/**
+ * 解析豆瓣影人详情响应（纯函数，供单测）
+ */
+export function parseDoubanCelebrity(json: unknown): PersonProfile | null {
+  const j = json as Record<string, unknown> | null;
+  if (!j) return null;
+  const id = String(j.id ?? '').trim();
+  const name = String(j.title ?? j.name ?? '').trim();
+  if (!id || !name) return null;
+
+  const latinName = typeof j.latin_name === 'string' ? j.latin_name.trim() : undefined;
+  const rawAvatar = (j.avatar as { large?: string; normal?: string })?.large || (j.avatar as { normal?: string })?.normal || (j.cover_url as string);
+  const avatar = rawAvatar ? `${IMG_PROXY}?u=${encodeURIComponent(rawAvatar)}` : undefined;
+  const gender = typeof j.gender === 'string' ? j.gender : undefined;
+  const birthday = typeof j.birthday === 'string' ? j.birthday : undefined;
+  const deathday = typeof j.deathday === 'string' ? j.deathday : undefined;
+  const placeOfBirth = typeof j.born_place === 'string' ? j.born_place : undefined;
+  const biography = typeof j.intro === 'string' ? j.intro : undefined;
+  const roles = Array.isArray(j.roles) ? (j.roles as string[]).join(' / ') : undefined;
+
+  const credits: PersonCreditItem[] = [];
+  const worksRaw = Array.isArray(j.works) ? (j.works as Record<string, unknown>[]) : [];
+  for (const w of worksRaw) {
+    const s = (w.subject || w) as Record<string, unknown>;
+    const sid = String(s.id ?? '').trim();
+    const stitle = String(s.title ?? '').trim();
+    if (!sid || !stitle) continue;
+    const yearStr = String(s.year ?? '').trim();
+    const year = /^\d{4}$/.test(yearStr) ? Number(yearStr) : ('' as const);
+    const coverUrl = (s.pic as { normal?: string })?.normal || (s.cover_url as string);
+    const poster = coverUrl ? `${IMG_PROXY}?u=${encodeURIComponent(coverUrl)}` : undefined;
+    const ratingObj = s.rating as { value?: number } | undefined;
+    const voteAverage = typeof ratingObj?.value === 'number' ? ratingObj.value : undefined;
+    const rolesList = Array.isArray(w.roles) ? (w.roles as string[]).join(' / ') : undefined;
+
+    credits.push({
+      id: sid,
+      title: stitle,
+      mediaType: s.type === 'tv' ? 'tv' : 'movie',
+      year,
+      ...(poster ? { poster } : {}),
+      ...(rolesList ? { character: rolesList } : {}),
+      ...(voteAverage !== undefined ? { voteAverage } : {}),
+    });
+  }
+
+  return {
+    id,
+    name,
+    ...(latinName ? { originalName: latinName } : {}),
+    ...(avatar ? { avatar } : {}),
+    ...(gender ? { gender } : {}),
+    ...(birthday ? { birthday } : {}),
+    ...(deathday ? { deathday } : {}),
+    ...(placeOfBirth ? { placeOfBirth } : {}),
+    ...(roles ? { knownForDepartment: roles } : {}),
+    ...(biography ? { biography } : {}),
+    credits,
+    source: 'douban',
+  };
+}
+
+const celebrityCache = new Map<string, { t: number; data: PersonProfile }>();
+
+/**
+ * 豆瓣影人查询（支持按名字搜索或直接查 celebrityId）
+ */
+export async function doubanCelebrity(logger: Logger, nameOrId: string): Promise<PersonProfile | null> {
+  const term = String(nameOrId || '').trim();
+  if (!term || doubanBreakerOpen()) return null;
+
+  const cached = celebrityCache.get(term);
+  if (cached && Date.now() - cached.t < 24 * 3600 * 1000) return cached.data;
+
+  try {
+    let celebId = /^\d{5,}$/.test(term) ? term : '';
+    if (!celebId) {
+      // 按名字搜索影人
+      const searchUrl = `${SEARCH_API}?q=${encodeURIComponent(term)}&type=celebrity`;
+      const searchResp = await doubanJson(searchUrl, 10000);
+      if (searchResp.status !== 200) {
+        if (searchResp.status !== 0) noteDoubanStatus(searchResp.status);
+        return null;
+      }
+      noteDoubanStatus(200);
+      const searchData = JSON.parse(searchResp.text) as { subjects?: { items?: Array<{ target?: { id?: string | number } }> } };
+      const firstTarget = searchData?.subjects?.items?.[0]?.target;
+      celebId = String(firstTarget?.id ?? '').trim();
+    }
+
+    if (!celebId) return null;
+
+    const detailUrl = `https://m.douban.com/rexxar/api/v2/celebrity/${celebId}`;
+    const detailResp = await doubanJson(detailUrl, 12000);
+    if (detailResp.status !== 200) {
+      if (detailResp.status !== 0) noteDoubanStatus(detailResp.status);
+      return null;
+    }
+    noteDoubanStatus(200);
+
+    const profile = parseDoubanCelebrity(JSON.parse(detailResp.text));
+    if (profile) {
+      celebrityCache.set(term, { t: Date.now(), data: profile });
+      celebrityCache.set(String(profile.id), { t: Date.now(), data: profile });
+    }
+    return profile;
+  } catch (e) {
+    logger.w?.(`meta:豆瓣影人查询异常(${term}): ${(e as Error).message}`);
+    return null;
   }
 }
 

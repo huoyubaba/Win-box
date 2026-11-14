@@ -1,4 +1,4 @@
-import type { Logger, MetaExtra, MetaHit, MetaImages, DiscoverGenre, DiscoverGenrePage, DiscoverSection, MovieHotList } from '../../shared/types';
+import type { Logger, MetaExtra, MetaHit, MetaImages, DiscoverGenre, DiscoverGenrePage, DiscoverSection, MovieHotList, PersonProfile, MediaCollection } from '../../shared/types';
 import type { ExplorePage, ExploreQuery, ExploreVocabulary } from '../../shared/discover';
 import type { DiscoverBoardPage } from '../../shared/discoverBoards';
 import type { MetaSettings, MetaSettingsView, MetaSuggestion } from '../../shared/meta';
@@ -35,6 +35,8 @@ export interface MetadataServiceDependencies {
     suggest(query: string): Promise<MetaSuggestion[]>;
     searchTitle(name: string, year?: string): Promise<MetaHit | null>;
     extras(name: string, year?: string): Promise<MetaExtra | null>;
+    personDetail(personId: number | string): Promise<PersonProfile | null>;
+    collection(collectionId: number | string): Promise<MediaCollection | null>;
     discover(refresh: boolean): Promise<DiscoverSection[]>;
     boardPage(id: string, page: number, refresh: boolean): Promise<DiscoverBoardPage>;
     genres(): Promise<{ movie: DiscoverGenre[]; tv: DiscoverGenre[] }>;
@@ -45,6 +47,7 @@ export interface MetadataServiceDependencies {
     titleVariants(name: string): string[];
     cacheKey(name: string, year: string): string;
     searchTitle(name: string, year?: string): Promise<MetaHit | null>;
+    celebrity(nameOrId: string): Promise<PersonProfile | null>;
     stills(doubanId: string): Promise<string[]>;
     explorePage(query: ExploreQuery): Promise<ExplorePage>;
     exploreVocabulary(): Promise<ExploreVocabulary>;
@@ -151,6 +154,24 @@ export class MetadataService {
       this.dependencies.logger.w(`meta:详情增强查询失败: ${errorMessage(error)}`);
       return null;
     }
+  }
+
+  async personDetail(personId: number | string, source?: string): Promise<PersonProfile | null> {
+    if (source === 'douban') {
+      return this.dependencies.douban.celebrity(String(personId));
+    }
+    if (this.dependencies.tmdb.hasKey() && Number.isFinite(Number(personId))) {
+      const tmdbRes = await this.dependencies.tmdb.personDetail(personId);
+      if (tmdbRes) return tmdbRes;
+    }
+    return this.dependencies.douban.celebrity(String(personId));
+  }
+
+  async collection(collectionId: number | string): Promise<MediaCollection | null> {
+    if (this.dependencies.tmdb.hasKey() && Number.isFinite(Number(collectionId))) {
+      return this.dependencies.tmdb.collection(collectionId);
+    }
+    return null;
   }
 
   async discover(refresh = false): Promise<DiscoverSection[]> {

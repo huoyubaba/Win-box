@@ -7,14 +7,14 @@ import { createDohAgent } from '../net/DnsResolver';
 import { dispatchChain } from '../net/proxy';
 import { LOCAL_PROXY_BASE } from '../../shared/constants';
 import type { Logger } from '../../shared/types';
-import type { MetaHit, MetaExtra, DiscoverItem, DiscoverSection, DiscoverGenre, DiscoverGenrePage } from '../../shared/types';
+import type { MetaHit, MetaExtra, DiscoverItem, DiscoverSection, DiscoverGenre, DiscoverGenrePage, PersonProfile, MediaCollection } from '../../shared/types';
 import type { MetaStore } from './MetaStore';
 import type { MetaSuggestion } from '../../shared/meta';
 import type { MetaImages } from '../../shared/types';
 import { BOARD_PAGE_SIZE, discoverBoardById, normalizeBoardPage, type DiscoverBoardPage } from '../../shared/discoverBoards';
 import { MAX_QUERY_ROUNDS, MAX_QUERY_VARIANTS, metaCacheKey, metaQueryVariants, titleMatches } from './tmdbSearchPolicy';
-import { DEFAULT_IMAGE_BASE, parseGenreList, parseGenrePage, parseTmdbExtras, parseTmdbImages, parseTmdbSearch, toDiscoverItems } from './tmdbResponseParsers';
-export { parseGenreList, parseGenrePage, parseTmdbExtras, parseTmdbImages, parseTmdbSearch, toDiscoverItems } from './tmdbResponseParsers';
+import { DEFAULT_IMAGE_BASE, parseGenreList, parseGenrePage, parseTmdbCollection, parseTmdbExtras, parseTmdbImages, parseTmdbPersonProfile, parseTmdbSearch, toDiscoverItems } from './tmdbResponseParsers';
+export { parseGenreList, parseGenrePage, parseTmdbCollection, parseTmdbExtras, parseTmdbImages, parseTmdbPersonProfile, parseTmdbSearch, toDiscoverItems } from './tmdbResponseParsers';
 export type { TmdbExtrasRaw } from './tmdbResponseParsers';
 export { metaCacheKey, metaQueryName, metaQueryVariants, titleMatches, truncAtYear } from './tmdbSearchPolicy';
 
@@ -42,6 +42,28 @@ let runtimeRevision = 0;
 export function setTmdbRuntime(next: Partial<TmdbRuntimeConfig>): void {
   if (Object.entries(next).some(([key, value]) => rt[key as keyof TmdbRuntimeConfig] !== value)) runtimeRevision++;
   rt = { ...rt, ...next };
+}
+
+export function resetTmdbRuntime(): void {
+  rt = { userKey: '', apiBase: '', imageBase: '' };
+  runtimeRevision = 0;
+  memCache.clear();
+}
+
+export function clearTmdbMemoryCache(): void {
+  memCache.clear();
+}
+
+export type TmdbHttpTransport = (
+  url: string,
+  bearer: string,
+  headersTimeoutMs: number
+) => Promise<TmdbSearchResp>;
+
+let customTransport: TmdbHttpTransport | null = null;
+
+export function setTmdbHttpTransport(transport: TmdbHttpTransport | null): void {
+  customTransport = transport;
 }
 
 const trimSlash = (s: string): string => (s || '').trim().replace(/\/+$/, '');
@@ -98,6 +120,9 @@ interface TmdbSearchResp {
 }
 
 async function getJson(url: string, bearer: string, headersTimeoutMs: number): Promise<TmdbSearchResp> {
+  if (customTransport) {
+    return customTransport(url, bearer, headersTimeoutMs);
+  }
   try {
     const headers = {
       accept: 'application/json',
@@ -315,13 +340,15 @@ export async function tmdbSearchTitle(
   return null;
 }
 
-// ==================== 详情页增强：演职员 / 类型 / 相关推荐（★ 2026-09-24） ====================
+// ==================== 详情页增强：演职员 / 类型 / 相关推荐 / 人物图谱（★ 2026-09-24） ====================
 
 /** 演职员/推荐缓存 TTL（详情页反复进出不重复打 API） */
 const EXTRAS_TTL_MS = 24 * 3600 * 1000;
-const MAX_CAST = 12;
+const MAX_CAST = 16;
 const MAX_RECS = 12;
 const extrasCache = new Map<string, { t: number; data: MetaExtra }>();
+const personCache = new Map<string, { t: number; data: PersonProfile }>();
+const collectionCache = new Map<string, { t: number; data: MediaCollection }>();
 
 export async function tmdbExtras(
   store: MetaStore,
@@ -341,7 +368,7 @@ export async function tmdbExtras(
     const key = `${mediaType}:${hit.tmdbId}`;
     const c = extrasCache.get(key);
     if (c && Date.now() - c.t < EXTRAS_TTL_MS) return c.data;
-    const detailUrl = `${tmdbApiBase()}/${mediaType}/${hit.tmdbId}?language=zh-CN&append_to_response=credits,recommendations,watch/providers`;
+    const detailUrl = `${tmdbApiBase()}/${mediaType}/${hit.tmdbId}?language=zh-CN&append_to_response=credits,recommendations,watch/providers,videos,reviews`;
     const ad = authFor(detailUrl, cred);
     const resp = await getJson(ad.url, ad.bearer, 12000);
     if (resp.status !== 200) {
@@ -349,8 +376,21 @@ export async function tmdbExtras(
       return null;
     }
     const raw = parseTmdbExtras(JSON.parse(resp.text), mediaType);
+
+    // 若含系列合集且尚未拉取完整合集信息，拉取合集详情以获取系列全部影片
+    let fullCollection: MediaCollection | undefined;
+    if (raw.collection?.id) {
+      fullCollection = (await tmdbCollection(logger, raw.collection.id)) || undefined;
+    }
+
     const data: MetaExtra = {
-      cast: raw.cast.slice(0, MAX_CAST),
+      cast: raw.cast.slice(0, MAX_CAST).map((cm) => ({
+        name: cm.name,
+        ...(cm.character ? { character: cm.character } : {}),
+        ...(cm.id ? { id: cm.id } : {}),
+        ...(cm.profilePath ? { avatar: `${IMG_PROXY}?u=${encodeURIComponent(`${tmdbImageBase()}${cm.profilePath}`)}` } : {}),
+        ...(cm.order !== undefined ? { order: cm.order } : {}),
+      })),
       genres: raw.genres,
       recommendations: raw.recommendations
         .slice(0, MAX_RECS)
@@ -366,11 +406,105 @@ export async function tmdbExtras(
             })),
           }
         : {}),
+      ...(fullCollection ? { collection: fullCollection } : {}),
+      ...(raw.reviews?.length
+        ? {
+            reviews: raw.reviews.map((r) => ({
+              id: r.id,
+              author: r.author,
+              content: r.content,
+              ...(r.rating !== undefined ? { rating: r.rating } : {}),
+              ...(r.avatar ? { avatar: `${IMG_PROXY}?u=${encodeURIComponent(`${tmdbImageBase()}${r.avatar}`)}` } : {}),
+              ...(r.createdAt ? { createdAt: r.createdAt } : {}),
+              ...(r.url ? { url: r.url } : {}),
+            })),
+          }
+        : {}),
+      ...(raw.trailers?.length ? { trailers: raw.trailers } : {}),
+      ...(raw.synopsis ? { synopsis: raw.synopsis } : {}),
     };
     extrasCache.set(key, { t: Date.now(), data });
     return data;
   } catch (e) {
     logger.w(`meta:TMDB 详情查询异常: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/**
+ * 查询演职员人物档案与参演履历（Combined Credits）
+ */
+export async function tmdbPersonDetail(
+  logger: Logger,
+  personId: number | string,
+): Promise<PersonProfile | null> {
+  const pid = Number(personId);
+  if (!Number.isFinite(pid) || pid <= 0) return null;
+  const cred = tmdbCreds();
+  if (!cred) return null;
+
+  const key = `person:${pid}`;
+  const c = personCache.get(key);
+  if (c && Date.now() - c.t < EXTRAS_TTL_MS) return c.data;
+
+  try {
+    const personUrl = `${tmdbApiBase()}/person/${pid}?language=zh-CN`;
+    const creditsUrl = `${tmdbApiBase()}/person/${pid}/combined_credits?language=zh-CN`;
+
+    const [personResp, creditsResp] = await Promise.all([
+      getJson(authFor(personUrl, cred).url, authFor(personUrl, cred).bearer, 12000),
+      getJson(authFor(creditsUrl, cred).url, authFor(creditsUrl, cred).bearer, 12000),
+    ]);
+
+    if (personResp.status !== 200) {
+      logger.w(`meta:TMDB 人物详情(${pid}) 失败 status=${personResp.status}`);
+      return null;
+    }
+
+    const personJson = JSON.parse(personResp.text);
+    const creditsJson = creditsResp.status === 200 ? JSON.parse(creditsResp.text) : {};
+    const profile = parseTmdbPersonProfile(personJson, creditsJson, tmdbImageBase());
+
+    personCache.set(key, { t: Date.now(), data: profile });
+    return profile;
+  } catch (e) {
+    logger.w(`meta:TMDB 人物详情查询异常(${pid}): ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/**
+ * 查询系列/片组详情（如 庆余年系列、漫威宇宙）
+ */
+export async function tmdbCollection(
+  logger: Logger,
+  collectionId: number | string,
+): Promise<MediaCollection | null> {
+  const cid = Number(collectionId);
+  if (!Number.isFinite(cid) || cid <= 0) return null;
+  const cred = tmdbCreds();
+  if (!cred) return null;
+
+  const key = `collection:${cid}`;
+  const c = collectionCache.get(key);
+  if (c && Date.now() - c.t < EXTRAS_TTL_MS) return c.data;
+
+  try {
+    const url = `${tmdbApiBase()}/collection/${cid}?language=zh-CN`;
+    const ad = authFor(url, cred);
+    const resp = await getJson(ad.url, ad.bearer, 12000);
+    if (resp.status !== 200) {
+      logger.w(`meta:TMDB 系列合集(${cid}) 失败 status=${resp.status}`);
+      return null;
+    }
+
+    const collection = parseTmdbCollection(JSON.parse(resp.text), tmdbImageBase());
+    if (collection) {
+      collectionCache.set(key, { t: Date.now(), data: collection });
+    }
+    return collection;
+  } catch (e) {
+    logger.w(`meta:TMDB 系列合集查询异常(${cid}): ${(e as Error).message}`);
     return null;
   }
 }

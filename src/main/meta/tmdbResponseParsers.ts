@@ -1,5 +1,5 @@
 import { LOCAL_PROXY_BASE } from '../../shared/constants';
-import type { DiscoverGenre, DiscoverGenrePage, DiscoverItem, MetaHit } from '../../shared/types';
+import type { DiscoverGenre, DiscoverGenrePage, DiscoverItem, MediaCollection, MetaHit, PersonCreditItem, PersonProfile } from '../../shared/types';
 
 export const DEFAULT_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342';
 const IMG_PROXY = `${LOCAL_PROXY_BASE}/img`;
@@ -46,25 +46,38 @@ export function parseTmdbSearch(json: unknown, type: 'movie' | 'tv', imageBase: 
 }
 
 
-/** TMDB 详情（append_to_response=credits,recommendations）解析结果（原样字段，供单测） */
+/** TMDB 详情（append_to_response=credits,recommendations,videos,reviews）解析结果（原样字段，供单测） */
 export interface TmdbExtrasRaw {
   genres: string[];
-  cast: Array<{ name: string; character?: string }>;
+  cast: Array<{ id?: number; name: string; character?: string; profilePath?: string; order?: number }>;
   recommendations: Array<{ title: string; year: number | ''; posterPath: string; tmdbId?: number; mediaType: 'movie' | 'tv' }>;
   /** ★ 2026-09-24：导演（电影取 crew[job=Director]；剧集再并入 created_by） */
   directors: string[];
   /** ★ 借鉴 Seerr: 播出平台 (Watch Providers) */
   watchProviders?: Array<{ id: number; name: string; logoPath: string }>;
+  collection?: { id: number; name: string; posterPath?: string; backdropPath?: string };
+  reviews?: Array<{ id: string; author: string; avatar?: string; content: string; rating?: number; createdAt?: string; url?: string }>;
+  trailers?: Array<{ id: string; name: string; key: string; site: string; type: string; url?: string }>;
+  synopsis?: string;
 }
 
 /**
- * 解析 `/movie/{id}?append_to_response=credits,recommendations` 响应（纯函数）。
- * genres[].name / credits.cast[].{name,character} / credits.crew[job=Director] /
+ * 解析 `/movie/{id}?append_to_response=credits,recommendations,videos,reviews` 响应（纯函数）。
+ * genres[].name / credits.cast[].{name,character,id,profile_path} / credits.crew[job=Director] /
  * created_by[].name（剧集）/ recommendations.results[].{title,poster_path,release_date,id}
  * 演员与导演按出现顺序去重，无封面的推荐项跳过（详情页卡片必须有图）。
  */
 export function parseTmdbExtras(json: unknown, mediaType: 'movie' | 'tv'): TmdbExtrasRaw {
-  const j = json as { genres?: unknown; credits?: unknown; recommendations?: unknown; created_by?: unknown } | null;
+  const j = json as {
+    overview?: unknown;
+    genres?: unknown;
+    credits?: unknown;
+    recommendations?: unknown;
+    created_by?: unknown;
+    belongs_to_collection?: unknown;
+    reviews?: unknown;
+    videos?: unknown;
+  } | null;
   const genres: string[] = [];
   if (Array.isArray(j?.genres)) {
     for (const g of j!.genres as Record<string, unknown>[]) {
@@ -95,7 +108,16 @@ export function parseTmdbExtras(json: unknown, mediaType: 'movie' | 'tv'): TmdbE
       const name = String(c?.name ?? '').trim();
       if (!name || cast.some((x) => x.name === name)) continue;
       const character = String(c?.character ?? '').trim();
-      cast.push(character ? { name, character } : { name });
+      const id = Number(c?.id);
+      const profilePath = typeof c?.profile_path === 'string' ? c.profile_path : undefined;
+      const order = typeof c?.order === 'number' ? c.order : undefined;
+      cast.push({
+        name,
+        ...(character ? { character } : {}),
+        ...(Number.isFinite(id) && id > 0 ? { id } : {}),
+        ...(profilePath ? { profilePath } : {}),
+        ...(order !== undefined ? { order } : {}),
+      });
     }
   }
   const recommendations: TmdbExtrasRaw['recommendations'] = [];
@@ -132,12 +154,91 @@ export function parseTmdbExtras(json: unknown, mediaType: 'movie' | 'tv'): TmdbE
       }
     }
   }
+
+  // 系列合集 (belongs_to_collection)
+  let collection: TmdbExtrasRaw['collection'];
+  const colRaw = j?.belongs_to_collection as Record<string, unknown> | null | undefined;
+  if (colRaw && typeof colRaw === 'object') {
+    const cid = Number(colRaw.id);
+    const cname = String(colRaw.name ?? '').trim();
+    if (Number.isFinite(cid) && cid > 0 && cname) {
+      collection = {
+        id: cid,
+        name: cname,
+        ...(typeof colRaw.poster_path === 'string' ? { posterPath: colRaw.poster_path } : {}),
+        ...(typeof colRaw.backdrop_path === 'string' ? { backdropPath: colRaw.backdrop_path } : {}),
+      };
+    }
+  }
+
+  // 影评与观众评论 (reviews)
+  const reviews: NonNullable<TmdbExtrasRaw['reviews']> = [];
+  const revRaw = (j?.reviews as { results?: unknown } | undefined)?.results;
+  if (Array.isArray(revRaw)) {
+    for (const rev of revRaw as Record<string, unknown>[]) {
+      const id = String(rev?.id ?? '').trim();
+      const author = String(rev?.author ?? '').trim();
+      const content = String(rev?.content ?? '').trim();
+      if (!id || !content) continue;
+      const authorDetails = rev?.author_details as Record<string, unknown> | undefined;
+      const rating = typeof authorDetails?.rating === 'number' ? authorDetails.rating : undefined;
+      const avatarPath = typeof authorDetails?.avatar_path === 'string' ? authorDetails.avatar_path : undefined;
+      const createdAt = typeof rev?.created_at === 'string' ? rev.created_at : undefined;
+      const url = typeof rev?.url === 'string' ? rev.url : undefined;
+      reviews.push({
+        id,
+        author: author || '匿名观众',
+        content,
+        ...(rating !== undefined ? { rating } : {}),
+        ...(avatarPath ? { avatar: avatarPath } : {}),
+        ...(createdAt ? { createdAt } : {}),
+        ...(url ? { url } : {}),
+      });
+      if (reviews.length >= 6) break;
+    }
+  }
+
+  // 预告片与片段 (videos)
+  const trailers: NonNullable<TmdbExtrasRaw['trailers']> = [];
+  const vidRaw = (j?.videos as { results?: unknown } | undefined)?.results;
+  if (Array.isArray(vidRaw)) {
+    for (const v of vidRaw as Record<string, unknown>[]) {
+      const vid = String(v?.id ?? '').trim();
+      const vname = String(v?.name ?? '').trim();
+      const key = String(v?.key ?? '').trim();
+      const site = String(v?.site ?? '').trim();
+      const type = String(v?.type ?? '').trim();
+      if (!vid || !key) continue;
+      let url: string | undefined;
+      if (site.toLowerCase() === 'youtube') {
+        url = `https://www.youtube.com/watch?v=${key}`;
+      } else if (site.toLowerCase() === 'bilibili') {
+        url = `https://www.bilibili.com/video/${key}`;
+      }
+      trailers.push({
+        id: vid,
+        name: vname || '预告片',
+        key,
+        site,
+        type: type || 'Trailer',
+        ...(url ? { url } : {}),
+      });
+      if (trailers.length >= 4) break;
+    }
+  }
+
+  const synopsis = typeof j?.overview === 'string' ? j.overview.trim() : undefined;
+
   return {
     genres,
     cast,
     recommendations,
     directors,
     ...(watchProviders.length ? { watchProviders } : {}),
+    ...(collection ? { collection } : {}),
+    ...(reviews.length ? { reviews } : {}),
+    ...(trailers.length ? { trailers } : {}),
+    ...(synopsis ? { synopsis } : {}),
   };
 }
 
@@ -225,6 +326,161 @@ export function parseGenrePage(json: unknown, mediaType: 'movie' | 'tv'): Discov
     items: toDiscoverItems(json, mediaType),
     page: Number.isFinite(page) && page > 0 ? page : 1,
     totalPages: Number.isFinite(totalPages) && totalPages > 0 ? Math.min(totalPages, 500) : 1, // TMDB 上限 500 页
+  };
+}
+
+/**
+ * 解析 `/person/{id}` 及 `combined_credits` 响应为 PersonProfile（纯函数，供单测）
+ */
+export function parseTmdbPersonProfile(
+  personJson: unknown,
+  creditsJson: unknown,
+  imageBase: string = DEFAULT_IMAGE_BASE,
+): PersonProfile {
+  const p = personJson as Record<string, unknown> | null;
+  const c = creditsJson as { cast?: unknown[]; crew?: unknown[] } | null;
+
+  const id = Number(p?.id) || 0;
+  const name = String(p?.name ?? '').trim();
+  const originalName = typeof p?.also_known_as === 'object' && Array.isArray(p?.also_known_as) && p?.also_known_as.length > 0
+    ? String(p.also_known_as[0])
+    : undefined;
+  const profilePath = typeof p?.profile_path === 'string' && p.profile_path ? p.profile_path : '';
+  const avatar = profilePath ? `${IMG_PROXY}?u=${encodeURIComponent(`${imageBase}${profilePath}`)}` : undefined;
+
+  let genderStr: string | undefined;
+  if (p?.gender === 1) genderStr = '女';
+  else if (p?.gender === 2) genderStr = '男';
+
+  const birthday = typeof p?.birthday === 'string' ? p.birthday : undefined;
+  const deathday = typeof p?.deathday === 'string' ? p.deathday : undefined;
+  const placeOfBirth = typeof p?.place_of_birth === 'string' ? p.place_of_birth : undefined;
+  const knownForDepartment = typeof p?.known_for_department === 'string' ? p.known_for_department : undefined;
+  const biography = typeof p?.biography === 'string' ? p.biography : undefined;
+  const aliases = Array.isArray(p?.also_known_as) ? (p!.also_known_as as unknown[]).map(String).filter(Boolean) : undefined;
+
+  const credits: PersonCreditItem[] = [];
+  const seenWorkIds = new Set<string>();
+
+  const processCreditList = (list: unknown[], isCast: boolean) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list as Record<string, unknown>[]) {
+      const workId = Number(item?.id);
+      const mediaType = item?.media_type === 'tv' ? 'tv' : 'movie';
+      const key = `${mediaType}:${workId}`;
+      if (!Number.isFinite(workId) || workId <= 0 || seenWorkIds.has(key)) continue;
+
+      const title = String(item?.title ?? item?.name ?? '').trim();
+      if (!title) continue;
+
+      const posterPath = typeof item?.poster_path === 'string' && item.poster_path ? item.poster_path : '';
+      const poster = posterPath ? `${IMG_PROXY}?u=${encodeURIComponent(`${imageBase}${posterPath}`)}` : undefined;
+      const dateStr = String(item?.release_date ?? item?.first_air_date ?? '').trim();
+      const year = /^(\d{4})/.exec(dateStr)?.[1] ? Number(/^(\d{4})/.exec(dateStr)![1]) : ('' as const);
+      const voteAverage = typeof item?.vote_average === 'number' ? Number(item.vote_average.toFixed(1)) : undefined;
+      const character = isCast ? (typeof item?.character === 'string' ? item.character.trim() : undefined) : (typeof item?.job === 'string' ? item.job.trim() : undefined);
+      const department = typeof item?.department === 'string' ? item.department.trim() : (isCast ? 'Acting' : undefined);
+      const overview = typeof item?.overview === 'string' ? item.overview : undefined;
+
+      seenWorkIds.add(key);
+      credits.push({
+        id: workId,
+        title,
+        ...(item?.original_title || item?.original_name ? { originalTitle: String(item?.original_title ?? item?.original_name).trim() } : {}),
+        mediaType,
+        ...(dateStr ? { releaseDate: dateStr } : {}),
+        year,
+        ...(poster ? { poster } : {}),
+        ...(character ? { character } : {}),
+        ...(department ? { department } : {}),
+        ...(voteAverage !== undefined ? { voteAverage } : {}),
+        ...(overview ? { overview } : {}),
+      });
+    }
+  };
+
+  processCreditList(c?.cast || [], true);
+  processCreditList(c?.crew || [], false);
+
+  // 默认按年份与热度综合排序
+  credits.sort((a, b) => {
+    const yA = typeof a.year === 'number' ? a.year : 0;
+    const yB = typeof b.year === 'number' ? b.year : 0;
+    if (yB !== yA) return yB - yA;
+    return (b.voteAverage || 0) - (a.voteAverage || 0);
+  });
+
+  return {
+    id,
+    name,
+    ...(originalName ? { originalName } : {}),
+    ...(avatar ? { avatar } : {}),
+    ...(genderStr ? { gender: genderStr } : {}),
+    ...(birthday ? { birthday } : {}),
+    ...(deathday ? { deathday } : {}),
+    ...(placeOfBirth ? { placeOfBirth } : {}),
+    ...(knownForDepartment ? { knownForDepartment } : {}),
+    ...(biography ? { biography } : {}),
+    ...(aliases && aliases.length > 0 ? { aliases } : {}),
+    credits,
+    source: 'tmdb',
+  };
+}
+
+/**
+ * 解析 `/collection/{id}` 响应为 MediaCollection（纯函数，供单测）
+ */
+export function parseTmdbCollection(
+  collectionJson: unknown,
+  imageBase: string = DEFAULT_IMAGE_BASE,
+): MediaCollection | null {
+  const col = collectionJson as Record<string, unknown> | null;
+  const id = Number(col?.id);
+  const name = String(col?.name ?? '').trim();
+  if (!Number.isFinite(id) || id <= 0 || !name) return null;
+
+  const base = imageBase.replace(/\/+$/, '');
+  const root = base.replace(/\/(?:w\d+|h\d+|original)$/i, '');
+  const posterPath = typeof col?.poster_path === 'string' && col.poster_path ? col.poster_path : '';
+  const backdropPath = typeof col?.backdrop_path === 'string' && col.backdrop_path ? col.backdrop_path : '';
+  const overview = typeof col?.overview === 'string' ? col.overview : undefined;
+
+  const partsRaw = Array.isArray(col?.parts) ? (col!.parts as Record<string, unknown>[]) : [];
+  const parts = partsRaw.map((p) => {
+    const pid = Number(p?.id) || 0;
+    const title = String(p?.title ?? p?.name ?? '').trim();
+    const date = String(p?.release_date ?? '').trim();
+    const year = /^(\d{4})/.exec(date)?.[1] ? Number(/^(\d{4})/.exec(date)![1]) : ('' as const);
+    const pPoster = typeof p?.poster_path === 'string' && p.poster_path ? `${IMG_PROXY}?u=${encodeURIComponent(`${base}${p.poster_path}`)}` : undefined;
+    const pBackdrop = typeof p?.backdrop_path === 'string' && p.backdrop_path ? `${IMG_PROXY}?u=${encodeURIComponent(`${root}/w1280${p.backdrop_path}`)}` : undefined;
+    const voteAverage = typeof p?.vote_average === 'number' ? Number(p.vote_average.toFixed(1)) : undefined;
+    const partOverview = typeof p?.overview === 'string' ? p.overview : undefined;
+
+    return {
+      id: pid,
+      title,
+      ...(date ? { releaseDate: date } : {}),
+      year,
+      ...(pPoster ? { poster: pPoster } : {}),
+      ...(pBackdrop ? { backdrop: pBackdrop } : {}),
+      ...(voteAverage !== undefined ? { voteAverage } : {}),
+      ...(partOverview ? { overview: partOverview } : {}),
+    };
+  }).filter((p) => p.title);
+
+  parts.sort((a, b) => {
+    const yA = typeof a.year === 'number' ? a.year : 0;
+    const yB = typeof b.year === 'number' ? b.year : 0;
+    return yA - yB;
+  });
+
+  return {
+    id,
+    name,
+    ...(overview ? { overview } : {}),
+    ...(posterPath ? { poster: `${IMG_PROXY}?u=${encodeURIComponent(`${base}${posterPath}`)}` } : {}),
+    ...(backdropPath ? { backdrop: `${IMG_PROXY}?u=${encodeURIComponent(`${root}/w1280${backdropPath}`)}` } : {}),
+    parts,
   };
 }
 
