@@ -28,14 +28,26 @@ import { registerPluginManagementIpc } from './pluginManagement';
 import { registerExternalPlaybackIpc } from './externalPlayback';
 import { registerMetadataIpc } from './metadataIpc';
 import type { MetadataIpcPort } from './metadataIpc';
+import { JsonStore } from '../store/JsonStore';
 import { registerDriveIpc } from './driveIpc';
+import { registerMediaLibraryIpc } from './mediaLibraryIpc';
+import { MediaLibraryConnectorRegistry } from '../mediaLibrary/MediaLibraryConnectorRegistry';
+import { MediaLibraryStore } from '../mediaLibrary/MediaLibraryStore';
+import { MediaLibraryScannerService } from '../mediaLibrary/MediaLibraryScannerService';
+import { MediaCatalogService } from '../mediaLibrary/catalog/MediaCatalogService';
+import { LocalFolderConnector } from '../mediaLibrary/connectors/LocalFolderConnector';
+import { WebDavConnector } from '../mediaLibrary/connectors/WebDavConnector';
+import { EmbyConnector } from '../mediaLibrary/connectors/EmbyConnector';
+import { JellyfinConnector } from '../mediaLibrary/connectors/JellyfinConnector';
+import { AliDriveConnector } from '../mediaLibrary/connectors/AliDriveConnector';
 import { registerSubtitleIpc } from './subtitleIpc';
 import type { SubtitleIpcPort } from './subtitleIpc';
 import { registerDanmakuIpc } from './danmakuIpc';
 import type { DanmakuIpcPort } from './danmakuIpc';
 import { registerDownloadIpc } from './downloadIpc';
-import type { DownloadManager } from '../download/DownloadManager';
+import type { DownloadJobCoordinator } from '../download/DownloadJobCoordinator';
 import type { DlnaDmrService } from '../dlna/dmr/DlnaDmrService';
+import type { AirPlayReceiverService } from '../airplay/AirPlayReceiverService';
 import {
   registerLiveChannelConfigurationIpc,
   registerProfileIpc,
@@ -74,6 +86,8 @@ import { normalizePlayerExecutablePath } from '../../shared/player';
 import type { IpcMainInvokeEvent } from 'electron';
 import type { BossKeySettings, ImportReport, MultiConfigEntry, SiteConfig } from '../../shared/types';
 import type { PlayerSettings } from '../../shared/player';
+import { normalizeUiScalePref } from '../../shared/uiScale';
+import type { IpcArgumentsValidator } from '../util/ipcGuard';
 
 function winOf(e: IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(e.sender);
@@ -83,11 +97,89 @@ interface IpcFeaturePorts {
   subtitles: SubtitleIpcPort;
   danmaku: DanmakuIpcPort;
   metadata: MetadataIpcPort;
-  downloads?: DownloadManager;
+  downloads?: DownloadJobCoordinator;
 }
 
 /** ★ 本次主进程启动的会话标识（模块求值 = 应用启动一次；重启必变） */
 const SESSION_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+const validText = (value: unknown, max = 4096): value is string =>
+  typeof value === 'string' && value.length <= max;
+const validHttpUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string' || value.length > 16_384) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+  } catch {
+    return false;
+  }
+};
+const validateRecord: IpcArgumentsValidator = ([value]) => isRecord(value) ? undefined : '参数必须是对象';
+const validateProfileIds: IpcArgumentsValidator = ([ids]) =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= 128 && ids.every(id => typeof id === 'string' && id.trim().length > 0 && id.length <= 256)
+    ? undefined : '档案标识列表无效';
+const validateExport: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && validText(value.content, 32 * 1024 * 1024)
+  && (value.defaultName === undefined || validText(value.defaultName, 255))
+  ? undefined : '导出内容无效';
+const validateWebHomeOpen: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && validText(value.url, 16_384) && (/^https?:\/\//i.test(value.url.trim()) || /^pkg:\/\//i.test(value.url.trim()))
+  && (value.title === undefined || validText(value.title, 512))
+  && (value.site === undefined || validWebHomeSite(value.site))
+  ? undefined : '网页源参数无效';
+function validWebHomeSite(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return ['key', 'name', 'api', 'ext', 'homePage'].every(key => value[key] === undefined || validText(value[key], 16_384));
+}
+const validateWebHomeRequest: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && validHttpUrl(value.url)
+  && (value.method === undefined || validText(value.method, 16))
+  && (value.headers === undefined || (isRecord(value.headers) && Object.entries(value.headers).every(([key, header]) => key.length <= 256 && validText(header, 16_384))))
+  && (value.timeout === undefined || (typeof value.timeout === 'number' && Number.isFinite(value.timeout) && value.timeout >= 0 && value.timeout <= 60))
+  ? undefined : '网页请求参数无效';
+const validateWebHomePlay: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && (value.url === undefined || validText(value.url, 16_384))
+  && (value.title === undefined || value.title === null || typeof value.title === 'string' || isRecord(value.title))
+  ? undefined : '网页播放参数无效';
+const validateWebHomeCookie: IpcArgumentsValidator = ([domain]) =>
+  typeof domain === 'string' && domain.length <= 253 && /^[a-z0-9.-]*$/i.test(domain.replace(/^\./, '')) ? undefined : 'Cookie 域名无效';
+const validateDetailWindow: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && ['key', 'id', 'query'].every(key => value[key] === undefined || validText(value[key], 1024))
+  ? undefined : '详情窗口参数无效';
+const validateSearchWindow: IpcArgumentsValidator = ([value]) =>
+  (typeof value === 'string' && value.trim().length > 0 && value.length <= 1024)
+  || (isRecord(value) && validText(value.term, 1024) && value.term.trim().length > 0
+    && (value.profileId === undefined || validText(value.profileId, 256))
+    && (value.allProfiles === undefined || typeof value.allProfiles === 'boolean'))
+    ? undefined : '搜索窗口参数无效';
+const validateDavServer: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && validText(value.id, 256) && validText(value.name, 512) && validHttpUrl(value.url)
+  && validText(value.username, 1024) && validText(value.password, 8192)
+  ? undefined : 'WebDAV 服务器参数无效';
+const validateDavId: IpcArgumentsValidator = ([id]) => validText(id, 256) && id.trim().length > 0 ? undefined : 'WebDAV 服务器标识无效';
+const validateDavBrowse: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && validText(value.id, 256) && value.id.trim().length > 0
+  && (value.path === undefined || (validText(value.path, 16_384) && value.path.startsWith('/')))
+  ? undefined : 'WebDAV 目录参数无效';
+const validateDlnaCast: IpcArgumentsValidator = ([value]) => isRecord(value) && isRecord(value.device) && isRecord(value.target)
+  && validText(value.device.udn, 2048) && validText(value.device.name, 512)
+  && validHttpUrl(value.device.controlUrl) && validHttpUrl(value.device.location)
+  && validHttpUrl(value.target.url) && validText(value.target.name, 512)
+  && typeof value.target.positionMs === 'number' && Number.isFinite(value.target.positionMs) && value.target.positionMs >= 0
+  && (value.target.headers === undefined || (isRecord(value.target.headers) && Object.entries(value.target.headers).every(([key, header]) => key.length <= 256 && validText(header, 16_384))))
+  ? undefined : 'DLNA 投屏参数无效';
+const validateBossSettings: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && (value.enabled === undefined || typeof value.enabled === 'boolean')
+  && (value.accel === undefined || (validText(value.accel, 128) && value.accel.trim().length > 0))
+  ? undefined : '老板键设置无效';
+const validateProxySettings: IpcArgumentsValidator = ([value]) => isRecord(value)
+  && (value.enabled === undefined || typeof value.enabled === 'boolean')
+  && (value.url === undefined || validText(value.url, 2048))
+  ? undefined : '代理设置无效';
+const validateScale: IpcArgumentsValidator = ([value]) =>
+  typeof value === 'string' && normalizeUiScalePref(value) === value ? undefined : '界面缩放值无效';
 
 export function registerIpc(
   services: MainIpcApplicationPorts,
@@ -100,6 +192,7 @@ export function registerIpc(
   features: IpcFeaturePorts,
   backup: Pick<SettingsBackupService, 'snapshot' | 'restore'>,
   dlnaDmr?: DlnaDmrService,
+  airplayReceiver?: AirPlayReceiverService,
 ): void {
   const log = fileLogger;
   /** ★ 2026-10-08 MPV 播放内核（单会话；播放器窗口关闭/退出应用会 dispose） */
@@ -155,7 +248,7 @@ export function registerIpc(
       w.setAlwaysOnTop(flag);
     }
     return w.isAlwaysOnTop();
-  }, log);
+  }, log, ([on]) => typeof on === 'boolean' ? undefined : '置顶状态必须是布尔值');
   registerHandler(IPC.WIN_IS_ALWAYS_ON_TOP, (e: IpcMainInvokeEvent) => !!winOf(e)?.isAlwaysOnTop(), log);
 
   registerHandler(IPC.SYSTEM_PING, () => 'pong', log);
@@ -166,8 +259,8 @@ export function registerIpc(
    */
   registerHandler(IPC.SYSTEM_SESSION_ID, () => SESSION_ID, log);
   registerHandler(IPC.UI_PREFERENCES_GET, () => uiPreferences.get(), log);
-  registerHandler(IPC.UI_PREFERENCES_INITIALIZE, (_e: unknown, legacy: unknown) => uiPreferences.initialize(legacy), log);
-  registerHandler(IPC.UI_PREFERENCES_UPDATE, (_e: unknown, patch: unknown) => uiPreferences.update(patch), log);
+  registerHandler(IPC.UI_PREFERENCES_INITIALIZE, (_e: unknown, legacy: unknown) => uiPreferences.initialize(legacy), log, validateRecord);
+  registerHandler(IPC.UI_PREFERENCES_UPDATE, (_e: unknown, patch: unknown) => uiPreferences.update(patch), log, validateRecord);
   // 退出整个应用（免责声明「拒绝」等场景）
   registerHandler(IPC.APP_QUIT, () => {
     app.quit();
@@ -209,27 +302,45 @@ export function registerIpc(
     try { services.spiderRuntime.rewarmAfterCacheClear(); } catch { /* 预热失败不影响清理结果 */ }
     return r;
   }, log);
-  registerHandler(IPC.VOD_DEBUG, (_e: any, key: string) => services.sourceDiagnostics.debug(key), log);
-  registerHandler(IPC.VOD_AUDIT, (_event: unknown, expectedProfileId?: string) => services.sourceDiagnostics.auditAll(expectedProfileId), log);
+  registerHandler(IPC.VOD_DEBUG, (_e: any, key: string) => services.sourceDiagnostics.debug(key), log, ([key]) => validText(key, 256) ? undefined : '线路标识无效');
+  registerHandler(IPC.VOD_AUDIT, (_event: unknown, expectedProfileId?: string) => services.sourceDiagnostics.auditAll(expectedProfileId), log,
+    ([id]) => id === undefined || validText(id, 256) ? undefined : '档案标识无效');
   registerDriveIpc(services.driveAccounts, log);
+  const mediaLibraryRegistry = new MediaLibraryConnectorRegistry([
+    new LocalFolderConnector(),
+    new WebDavConnector(dav),
+    new EmbyConnector(),
+    new JellyfinConnector(),
+    new AliDriveConnector(),
+  ]);
+  const mediaLibraryStore = new MediaLibraryStore(new JsonStore(join(userDataDir(), 'media-library.json')));
+  const mediaLibraryScanner = new MediaLibraryScannerService(mediaLibraryRegistry, mediaLibraryStore);
+  const mediaLibraryCatalog = new MediaCatalogService();
+  registerMediaLibraryIpc({
+    registry: mediaLibraryRegistry,
+    store: mediaLibraryStore,
+    scanner: mediaLibraryScanner,
+    catalog: mediaLibraryCatalog,
+    windowForEvent: (event) => winOf(event),
+  }, log);
   registerSubtitleIpc(features.subtitles, log);
   registerDanmakuIpc(features.danmaku, log);
   registerMetadataIpc(features.metadata, log);
   if (features.downloads) {
     registerDownloadIpc(features.downloads, log);
   }
-  registerHandler(IPC.CFG_MERGE_EXPORT, (_e: any, ids: string[]) => services.profileConfiguration.exportMergedProfiles(ids), log);
+  registerHandler(IPC.CFG_MERGE_EXPORT, (_e: any, ids: string[]) => services.profileConfiguration.exportMergedProfiles(ids), log, validateProfileIds);
   registerHandler(IPC.CFG_EXPORT_SAVE, async (_e: any, a: { content: string; defaultName?: string }) => {
     const w = winOf(_e as IpcMainInvokeEvent);
     const r = await dialog.showSaveDialog(w ?? undefined!, {
       title: '另存为',
-      defaultPath: a.defaultName || 'merged-subscription.json',
+      defaultPath: basename(a.defaultName || 'merged-subscription.json'),
       filters: [{ name: 'JSON 配置', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return { saved: false, path: '' };
     writeFileSync(r.filePath, a.content, 'utf-8'); // 只写新文件，绝不改动任何原始文件
     return { saved: true, path: r.filePath };
-  }, log);
+  }, log, validateExport);
   registerBackupIpc({
     settingsSnapshot: () => backup.snapshot(),
     restoreSettings: (settings) => backup.restore(settings),
@@ -280,17 +391,17 @@ export function registerIpc(
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
-  }, log);
+  }, log, ([name]) => name === undefined || (typeof name === 'string' && name.length <= 256) ? undefined : '档案名称无效');
 
   // 本地 .py：复制到安装目录 imports/py 后入库，不依赖原始文件。
   //   ★ 2026-09-27（用户要求）：源名/源 key 用**原始文件名**（去扩展名）——与本地 .json 同一命名口径
   //   ★ 2026-10-16（用户要求）：文件选择器支持**按住 Ctrl 多选**——所选 .py 一并导入；
   //     逐个文件独立成败（单个失败只丢弃该文件副本、不影响其余），最后汇总回执。
-  registerHandler(IPC.WEBHOME_OPEN, (_e: any, init: WebHomeOpenInit) => openWebHomeWindow(init || { url: '' }), log);
+  registerHandler(IPC.WEBHOME_OPEN, (_e: any, init: WebHomeOpenInit) => openWebHomeWindow(init || { url: '' }), log, validateWebHomeOpen);
   // 以下三条是**网页窗口 preload → 主进程**的桥（渲染层不直接调用；见 WebHomeWindow / webhomePreload.ts）
-  registerHandler(IPC.WEBHOME_FM_REQ, (_e: any, payload: FmReqPayload) => webHomeReq(payload || { url: '' }), log);
-  registerHandler(IPC.WEBHOME_FM_PLAY, (_e: any, payload: { url?: string; title?: unknown }) => webHomePlay(payload || {}), log);
-  registerHandler(IPC.WEBHOME_FM_COOKIE, (_e: any, domain: string) => webHomeCookie(domain), log);
+  registerHandler(IPC.WEBHOME_FM_REQ, (_e: any, payload: FmReqPayload) => webHomeReq(payload || { url: '' }), log, validateWebHomeRequest);
+  registerHandler(IPC.WEBHOME_FM_PLAY, (_e: any, payload: { url?: string; title?: unknown }) => webHomePlay(payload || {}), log, validateWebHomePlay);
+  registerHandler(IPC.WEBHOME_FM_COOKIE, (_e: any, domain: string) => webHomeCookie(domain), log, validateWebHomeCookie);
 
   registerVodIpc(services.vod, {
     windowForEvent: (event) => winOf(event),
@@ -312,8 +423,8 @@ export function registerIpc(
 
   // ---- 详情/搜索独立窗口（已开则复用：聚焦 + 通知其换路由）----
   registerHandler(IPC.WIN_OPEN_DETAIL, (_e: any, a: { key?: string; id?: string; query?: string }) =>
-    openDetailWindow(a || {}, uiPreferences.get().values.themeId), log);
-  registerHandler(IPC.WIN_OPEN_SEARCH, (_e: any, value: string | { term: string; profileId?: string; allProfiles?: boolean }) => openSearchWindow(value, uiPreferences.get().values.themeId), log);
+    openDetailWindow(a || {}, uiPreferences.get().values.themeId), log, validateDetailWindow);
+  registerHandler(IPC.WIN_OPEN_SEARCH, (_e: any, value: string | { term: string; profileId?: string; allProfiles?: boolean }) => openSearchWindow(value, uiPreferences.get().values.themeId), log, validateSearchWindow);
   registerHandler(IPC.WIN_ROUTE_READY, (e: any) => {
     searchWindowReady(e.sender.id);
     detailWindowReady(e.sender.id);
@@ -323,7 +434,7 @@ export function registerIpc(
     // 报告只保留异常/组件栈，移除 URL（源地址可能含凭据）。
     log.w(`renderer-error wc=${e.sender.id}: ${String(message).replace(/https?:\/\/\S+/gi, '[url]').slice(0, 3000)}`);
     return { ok: true };
-  }, log);
+  }, log, ([message]) => validText(message, 16_384) ? undefined : '错误信息无效');
 
   registerPlayerRuntimeIpc({
     logger: log,
@@ -335,21 +446,30 @@ export function registerIpc(
     onPlaybackStarted: () => services.spiderRuntime.onPlaybackStarted(),
     notifyPlayerWindowState,
     onMediaState: (state, isPlayer) => {
-      if (isPlayer && dlnaDmr) {
+      if (isPlayer) {
         const stateObj = (state && typeof state === 'object' ? state : {}) as Record<string, unknown>;
         const ev = String(stateObj.event || '');
-        if (ev === 'play' || ev === 'playing') {
-          dlnaDmr.updatePlaybackState({ transportState: 'PLAYING' });
-        } else if (ev === 'pause') {
-          dlnaDmr.updatePlaybackState({ transportState: 'PAUSED_PLAYBACK' });
-        } else if (ev === 'ended') {
-          dlnaDmr.updatePlaybackState({ transportState: 'STOPPED' });
+        if (dlnaDmr) {
+          if (ev === 'play' || ev === 'playing') {
+            dlnaDmr.updatePlaybackState({ transportState: 'PLAYING' });
+          } else if (ev === 'pause') {
+            dlnaDmr.updatePlaybackState({ transportState: 'PAUSED_PLAYBACK' });
+          } else if (ev === 'ended') {
+            dlnaDmr.updatePlaybackState({ transportState: 'STOPPED' });
+          }
+          if (typeof stateObj.currentTime === 'number') {
+            dlnaDmr.updatePlaybackState({ position: stateObj.currentTime });
+          }
+          if (typeof stateObj.duration === 'number') {
+            dlnaDmr.updatePlaybackState({ duration: stateObj.duration });
+          }
         }
-        if (typeof stateObj.currentTime === 'number') {
-          dlnaDmr.updatePlaybackState({ position: stateObj.currentTime });
-        }
-        if (typeof stateObj.duration === 'number') {
-          dlnaDmr.updatePlaybackState({ duration: stateObj.duration });
+        if (airplayReceiver) {
+          airplayReceiver.updatePlaybackInfo({
+            position: typeof stateObj.currentTime === 'number' ? stateObj.currentTime : undefined,
+            duration: typeof stateObj.duration === 'number' ? stateObj.duration : undefined,
+            rate: ev === 'pause' ? 0 : ev === 'play' || ev === 'playing' ? 1 : undefined,
+          });
         }
       }
     },
@@ -365,7 +485,7 @@ export function registerIpc(
     };
     const registered = bossKey.apply();
     return { settings: bossKey.settings, registered: registered || !bossKey.settings.enabled };
-  }, log);
+  }, log, validateBossSettings);
   // ---- 夸克落盘文件清理（渲染层播放页/播放器页卸载时触发；删除异步执行，失败会持久化重试）----
   registerHandler(IPC.QUARK_CLEANUP, () => {
       void services.driveFileCleanup.deletePending().catch(() => undefined);
@@ -379,30 +499,31 @@ export function registerIpc(
     // 代理变了 → 常驻蜘蛛进程的参数已变（池 key 含代理参数）→ 清一次实例缓存，下一轮按新参数拉起
     services.spiderRuntime.clearSpiderInstances();
     return next;
-  }, log);
+  }, log, validateProxySettings);
 
   // ---- ★ 播放偏好（m3u8 去广告开关；本地中继 /play 每轮读一次 → 改后即时生效）----
   registerHandler(IPC.PLAYER_PREFS_GET, () => playerSettings.settings, log);
-  registerHandler(IPC.PLAYER_PREFS_SET, (_e: any, patch: Partial<PlayerSettings>) => playerSettings.update(patch || {}), log);
+  registerHandler(IPC.PLAYER_PREFS_SET, (_e: any, patch: Partial<PlayerSettings>) => playerSettings.update(patch || {}), log, validateRecord);
   registerPluginManagementIpc({ logger: log, plugins, settings: playerSettings });
   registerExternalPlaybackIpc({ logger: log, playback: externalPlayback });
 
   // ★ 2026-09-29 WebDAV 存储（只读）：服务器管理 + 目录浏览；取流走 `/play?dav=<id>`（中继注入 Authorization）
   registerHandler(IPC.DAV_LIST, () => dav.list(), log);
-  registerHandler(IPC.DAV_SET, (_e: any, s: DavServer) => dav.set(s || ({} as DavServer)), log);
-  registerHandler(IPC.DAV_TEST, (_e: any, s: DavServer) => dav.test(s || ({} as DavServer)), log);
+  registerHandler(IPC.DAV_SET, (_e: any, s: DavServer) => dav.set(s || ({} as DavServer)), log, validateDavServer);
+  registerHandler(IPC.DAV_TEST, (_e: any, s: DavServer) => dav.test(s || ({} as DavServer)), log, validateDavServer);
   registerHandler(IPC.DAV_REMOVE, (_e: any, id: string) => {
     dav.remove(String(id || ''));
-  }, log);
+  }, log, validateDavId);
   registerHandler(
     IPC.DAV_BROWSE,
     (_e: any, a: { id: string; path?: string }) => dav.browse(String(a?.id || ''), a?.path || '/'),
     log,
+    validateDavBrowse,
   );
   // ★ 2026-09-29 DLNA 投屏：SSDP 发现局域网 MediaRenderer + AVTransport 三动作投屏
   registerHandler(IPC.DLNA_DISCOVER, () => dlna.discover(), log);
   registerHandler(IPC.DLNA_CAST, (_e: any, a: { device: DlnaDevice; target: DlnaCastTarget }) =>
-    dlna.cast(a?.device, a?.target || ({ url: '', name: '', positionMs: 0 } as DlnaCastTarget)), log);
+    dlna.cast(a?.device, a?.target || ({ url: '', name: '', positionMs: 0 } as DlnaCastTarget)), log, validateDlnaCast);
   // ★ 2026-11-01 DLNA DMR 手机投屏接收端服务状态
   registerHandler(IPC.DLNA_DMR_STATUS, () => ({
     running: dlnaDmr?.running ?? false,
@@ -414,7 +535,7 @@ export function registerIpc(
   registerHandler(IPC.UPDATE_CHECK, () => updater.check(), log);
   // ★ 2026-10-16（用户要求）：界面缩放：读取当前窗口状态，更新所有应用窗口的文字与控件缩放
   registerHandler(IPC.UI_GET_SCALE, (event: Electron.IpcMainInvokeEvent) => uiScaleState(BrowserWindow.fromWebContents(event.sender)), log);
-  registerHandler(IPC.UI_SET_SCALE, (_e: unknown, v: unknown) => setUiScalePref(v), log);
+  registerHandler(IPC.UI_SET_SCALE, (_e: unknown, v: unknown) => setUiScalePref(v), log, validateScale);
   registerHandler(IPC.UPDATE_DOWNLOAD, async () => {
     const push = (p: UpdateProgress): void => {
       for (const w of BrowserWindow.getAllWindows()) {

@@ -18,14 +18,17 @@ type LookupCallback = (err: Error | null, address?: string, family?: number) => 
 /** 提取 DoH 应答里的 A 记录（跳过 127.x：CDN 已下线的死域常被解析到回环，直连必 ECONNREFUSED） */
 async function dohResolve(host: string, servers: string[]): Promise<string[]> {
   let lastErr: unknown = null;
+  const signal = AbortSignal.timeout(3000);
   for (const base of servers) {
+    if (signal.aborted) break;
     try {
       const u = `${base}?name=${encodeURIComponent(host)}&type=A`;
       const r = await undiciRequest(u, {
         method: 'GET',
         headers: { accept: 'application/dns-json' },
-        headersTimeout: 6000,
-        bodyTimeout: 6000,
+        headersTimeout: 1500,
+        bodyTimeout: 1500,
+        signal,
       });
       if (r.statusCode !== 200) {
         await r.body.dump().catch(() => undefined);

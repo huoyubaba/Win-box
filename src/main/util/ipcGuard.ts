@@ -3,13 +3,21 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { ok, err, type IpcResult } from '../../shared/ipc-result';
 import type { Logger } from '../../shared/types';
 
+export type IpcArgumentsValidator = (args: readonly unknown[]) => string | undefined;
+
 export function registerHandler<T>(
   channel: string,
   handler: (e: IpcMainInvokeEvent, ...args: any[]) => Promise<T> | T,
   logger: Logger,
+  validateArguments?: IpcArgumentsValidator,
 ): void {
   ipcMain.handle(channel, async (e, ...args): Promise<IpcResult<T>> => {
     try {
+      const validationError = validateArguments?.(args);
+      if (validationError) {
+        logger.w(`ipc ${channel} 参数无效: ${validationError}`);
+        return err('INVALID_ARGUMENT', validationError);
+      }
       const data = await handler(e, ...args);
       return ok(data);
     } catch (err2) {

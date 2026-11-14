@@ -9,6 +9,7 @@ import { guessContentType } from './LocalFileRoutes';
 export interface BtStreamAccess {
   resolveStream(infoHash: string, fileIndex: number): { absPath: string; length: number; fileOffset: number; pieceLength: number } | null;
   waitCovered(infoHash: string, fileIndex: number, start: number, end: number, opts?: { timeoutMs?: number; stallMs?: number }): Promise<boolean>;
+  notifySeek?(infoHash: string, fileIndex: number, byteOffset: number): void;
 }
 
 export interface BtMediaProxyPorts {
@@ -58,6 +59,7 @@ export class BtMediaProxy {
         response.end();
         return;
       }
+      access.notifySeek?.(route.infoHash, route.fileIndex, start);
     }
     const headers: Record<string, string> = {
       'Content-Type': guessContentType(stream.absPath),

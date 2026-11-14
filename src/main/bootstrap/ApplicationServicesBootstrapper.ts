@@ -15,7 +15,8 @@ import { LocalImportApplicationService } from '../configuration/LocalImportAppli
 import { createDanmakuServiceAssembly } from '../danmaku/createDanmakuServiceAssembly';
 import { DlnaService } from '../dlna/DlnaService';
 import { DlnaDmrService } from '../dlna/dmr/DlnaDmrService';
-import { DownloadManager } from '../download/DownloadManager';
+import { AirPlayReceiverService } from '../airplay/AirPlayReceiverService';
+import { DownloadJobCoordinator } from '../download/DownloadJobCoordinator';
 import { registerIpc } from '../ipc';
 import type { MainIpcApplicationPorts } from '../ipc/MainIpcApplicationPorts';
 import { LocalLiveFileImporter } from '../live/LocalLiveFileImporter';
@@ -73,6 +74,7 @@ export interface ApplicationServicesBootstrapper {
   readonly playerEngines: PlayerEngineController;
   readonly proxy: LocalProxyServer;
   readonly dlnaDmr: DlnaDmrService;
+  readonly airplayReceiver: AirPlayReceiverService;
   readonly torrent: TorrentPlay;
   start(): Promise<{ privateCacheReset: ClearCacheResult | null }>;
   dispose(): void;
@@ -449,11 +451,11 @@ export function createApplicationServicesBootstrapper(
     logger: fileLogger,
     friendlyName: 'Win-Box 投屏',
   });
-  proxy.dlnaDmr = dlnaDmr;
+  proxy.registerRouteHandler(dlnaDmr);
 
-  dlnaDmr.setCallbacks({
-    onPlayMedia: async (url, title) => {
-      fileLogger.i(`DLNA DMR: 收到手机投屏播放请求 title=${title} url=${url}`);
+  const dmrCallbacks = {
+    onPlayMedia: async (url: string, title?: string) => {
+      fileLogger.i(`投屏服务 (DLNA/AirPlay): 收到播放请求 title=${title} url=${url}`);
       openPlayerWindow({
         key: 'dlnaDmr',
         flag: 'dlnaDmr',
@@ -476,17 +478,25 @@ export function createApplicationServicesBootstrapper(
       const w = playerWindow();
       if (w && !w.isDestroyed()) w.webContents.send(IPC.PLAYER_CTL, { op: 'stop' });
     },
-    onSeek: (seconds) => {
+    onSeek: (seconds: number) => {
       const w = playerWindow();
       if (w && !w.isDestroyed()) w.webContents.send(IPC.PLAYER_CTL, { op: 'seek', value: seconds });
     },
-    onSetVolume: (vol) => {
+    onSetVolume: (vol: number) => {
       const w = playerWindow();
       if (w && !w.isDestroyed()) w.webContents.send(IPC.PLAYER_CTL, { op: 'volume', value: vol / 100 });
     },
+  };
+
+  dlnaDmr.setCallbacks(dmrCallbacks);
+
+  const airplayReceiver = new AirPlayReceiverService({
+    logger: fileLogger,
+    friendlyName: 'Win-Box 投屏',
+    callbacks: dmrCallbacks,
   });
 
-  const downloadManager = new DownloadManager({
+  const downloadCoordinator = new DownloadJobCoordinator({
     defaultDownloadDir: join(app.getPath('downloads'), 'Win-Box'),
     logger: fileLogger,
   });
@@ -503,10 +513,11 @@ export function createApplicationServicesBootstrapper(
       subtitles: subtitleService,
       danmaku: danmakuServices.service,
       metadata: metadataService,
-      downloads: downloadManager,
+      downloads: downloadCoordinator,
     },
     settingsBackup,
     dlnaDmr,
+    airplayReceiver,
   );
 
   return {
@@ -516,6 +527,7 @@ export function createApplicationServicesBootstrapper(
     playerEngines,
     proxy,
     dlnaDmr,
+    airplayReceiver,
     torrent,
 
     async start(): Promise<{ privateCacheReset: ClearCacheResult | null }> {
@@ -597,8 +609,9 @@ export function createApplicationServicesBootstrapper(
 
       try {
         dlnaDmr.startSsdp();
+        await airplayReceiver.start();
       } catch (e) {
-        fileLogger.w('DLNA DMR 启动失败: ' + (e instanceof Error ? e.message : String(e)));
+        fileLogger.w('投屏服务 (DLNA/AirPlay) 启动失败: ' + (e instanceof Error ? e.message : String(e)));
       }
 
       void hostServices.subscriptionImports.refreshIfDue();
@@ -630,6 +643,7 @@ export function createApplicationServicesBootstrapper(
       }
       try {
         dlnaDmr.stop();
+        airplayReceiver.stop();
       } catch {
         /* ignore */
       }

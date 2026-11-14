@@ -3,7 +3,7 @@ import type { UiScaleState } from '../shared/uiScale';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IpcResult } from '../shared/ipc-result';
 import { IPC } from '../shared/ipc-channels';
-import type { SiteConfig, ImportReport, SourceBean, SourceMoveDirection, SourceUpdatePatch, UserConfig, UserProfile, SubscriptionImportProgressEvent, SubscriptionRefreshResolution, MetaHit, MetaExtra, DiscoverSection, DiscoverGenre, DiscoverGenrePage, MetaImages, ConfigRuntimeSyncStatus, ConfigRuntimeSyncRetryResult } from '../shared/types';
+import type { SiteConfig, ImportReport, SourceBean, SourceMoveDirection, SourceUpdatePatch, UserConfig, UserProfile, SubscriptionImportProgressEvent, SubscriptionRefreshResolution, MetaHit, MetaExtra, DiscoverSection, DiscoverGenre, DiscoverGenrePage, MetaImages, ConfigRuntimeSyncStatus, ConfigRuntimeSyncRetryResult, PersonProfile, MediaCollection } from '../shared/types';
 import type { SubtitleFetchResult } from '../shared/subtitle';
 import type { MetaSettings, MetaSettingsView, MetaSuggestion } from '../shared/meta';
 import type { UiPreferencesPatch, UiPreferencesSnapshot } from '../shared/uiPreferences';
@@ -206,6 +206,24 @@ const api = {
     browse: (a: { id: string; path?: string }) => invoke(IPC.DAV_BROWSE, a),
     openExternal: (url: string) => invoke(IPC.DAV_OPEN_EXTERNAL, url),
   },
+  mediaLibrary: {
+    sourcesList: () => invoke(IPC.MEDIA_LIBRARY_SOURCES_LIST),
+    sourceTest: (config: unknown) => invoke(IPC.MEDIA_LIBRARY_SOURCE_TEST, config),
+    sourceSave: (source: unknown) => invoke(IPC.MEDIA_LIBRARY_SOURCE_SAVE, source),
+    sourceRemove: (params: { sourceId: string; deleteIndex?: boolean }) => invoke(IPC.MEDIA_LIBRARY_SOURCE_REMOVE, params),
+    scanStart: (config: unknown) => invoke(IPC.MEDIA_LIBRARY_SCAN_START, config),
+    catalogQuery: (query?: unknown) => invoke(IPC.MEDIA_LIBRARY_CATALOG_QUERY, query),
+    workDetail: (params: { workId: string }) => invoke(IPC.MEDIA_LIBRARY_WORK_DETAIL, params),
+    resolvePlayback: (params: unknown) => invoke(IPC.MEDIA_LIBRARY_RESOLVE_PLAYBACK, params),
+    reportProgress: (params: unknown) => invoke(IPC.MEDIA_LIBRARY_REPORT_PROGRESS, params),
+    pickDirectory: () => invoke(IPC.MEDIA_LIBRARY_PICK_DIRECTORY),
+    diagnosticsGet: () => invoke(IPC.MEDIA_LIBRARY_DIAGNOSTICS_GET),
+    cacheStats: () => invoke(IPC.MEDIA_LIBRARY_CACHE_STATS),
+    cacheClear: () => invoke(IPC.MEDIA_LIBRARY_CACHE_CLEAR),
+    syncExport: () => invoke(IPC.MEDIA_LIBRARY_SYNC_EXPORT),
+    syncImport: (params: { json: string }) => invoke(IPC.MEDIA_LIBRARY_SYNC_IMPORT, params),
+    compatibilityMatrix: () => invoke(IPC.MEDIA_LIBRARY_COMPATIBILITY_MATRIX),
+  },
   /** ★ 2026-09-29 DLNA 投屏（SSDP 发现 + AVTransport 三动作）与 DMR 接收端 */
   dlna: {
     discover: () => invoke(IPC.DLNA_DISCOVER),
@@ -238,8 +256,10 @@ const api = {
   meta: {
     // 元数据补全；TMDB 仅在用户配置凭据后启用。
     search: (name: string, year?: string, provider?: 'tmdb' | 'douban') => invoke<MetaHit | null>(IPC.META_SEARCH, name, year, provider),
-    // ★ 详情页增强：演职员/类型/相关推荐（详情页下方区块）
+    // ★ 详情页增强：演职员/类型/相关推荐/人物图谱/系列合集（详情页下方区块）
     extra: (name: string, year?: string) => invoke<MetaExtra | null>(IPC.META_EXTRA, name, year),
+    personDetail: (personId: number | string, source?: string) => invoke<PersonProfile | null>(IPC.META_PERSON_DETAIL, personId, source),
+    collection: (collectionId: number | string) => invoke<MediaCollection | null>(IPC.META_COLLECTION, collectionId),
     // ★ 发现页榜单（无源时的默认主页；refresh=true 绕过 6h 缓存）
     discover: (refresh?: boolean) => invoke<DiscoverSection[]>(IPC.META_DISCOVER, !!refresh),
     boardPage: (id: string, page: number, refresh?: boolean) => invoke<DiscoverBoardPage>(IPC.META_BOARD_PAGE, id, page, !!refresh),

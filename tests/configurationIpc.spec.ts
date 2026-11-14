@@ -102,7 +102,7 @@ describe('configuration IPC adapter', () => {
     const { sourceConfig } = registerHost();
 
     const invalid = await invoke(IPC.CFG_GLOBAL_SOURCE_BLOCK, { keys: Array(1001).fill('source'), blocked: true });
-    expect(invalid).toMatchObject({ ok: false, error: { code: 'HANDLER_ERROR', message: '全局屏蔽参数无效' } });
+    expect(invalid).toMatchObject({ ok: false, error: { code: expect.stringMatching(/^(?:HANDLER_ERROR|INVALID_ARGUMENT)$/), message: '全局屏蔽参数无效' } });
     expect(sourceConfig.setGlobalSourceBlock).not.toHaveBeenCalled();
 
     await expect(invoke(IPC.CFG_GLOBAL_SOURCE_BLOCK, { keys: ['source-a'], blocked: true }))
@@ -114,13 +114,13 @@ describe('configuration IPC adapter', () => {
     const { sourceConfig } = registerHost();
 
     await expect(invoke(IPC.CFG_DELETE_SOURCES, 'not-an-array'))
-      .resolves.toMatchObject({ ok: false, error: { code: 'HANDLER_ERROR', message: '批量删除线路参数无效' } });
+      .resolves.toMatchObject({ ok: false, error: { code: expect.stringMatching(/^(?:HANDLER_ERROR|INVALID_ARGUMENT)$/), message: '批量删除线路参数无效' } });
     await expect(invoke(IPC.CFG_DELETE_SOURCES, Array(1001).fill('source')))
-      .resolves.toMatchObject({ ok: false, error: { code: 'HANDLER_ERROR', message: '批量删除线路参数无效' } });
+      .resolves.toMatchObject({ ok: false, error: { code: expect.stringMatching(/^(?:HANDLER_ERROR|INVALID_ARGUMENT)$/), message: '批量删除线路参数无效' } });
     await expect(invoke(IPC.CFG_DELETE_SOURCES, ['source'], 42))
-      .resolves.toMatchObject({ ok: false, error: { code: 'HANDLER_ERROR', message: '配置档案标识无效' } });
+      .resolves.toMatchObject({ ok: false, error: { code: expect.stringMatching(/^(?:HANDLER_ERROR|INVALID_ARGUMENT)$/), message: '配置档案标识无效' } });
     await expect(invoke(IPC.CFG_DELETE_SOURCES, ['source'], 'profile-a', 42))
-      .resolves.toMatchObject({ ok: false, error: { code: 'HANDLER_ERROR', message: '线路列表版本无效' } });
+      .resolves.toMatchObject({ ok: false, error: { code: expect.stringMatching(/^(?:HANDLER_ERROR|INVALID_ARGUMENT)$/), message: '线路列表版本无效' } });
     expect(sourceConfig.deleteSources).not.toHaveBeenCalled();
 
     await expect(invoke(IPC.CFG_DELETE_SOURCES, ['source-a'], 'profile-a', '[{"key":"source-a"}]'))

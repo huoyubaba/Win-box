@@ -2,7 +2,24 @@ import type { BrowserWindow, IpcMainInvokeEvent, OpenDialogOptions } from 'elect
 import { IPC } from '../../shared/ipc-channels';
 import type { Logger } from '../../shared/types';
 import type { LocalImportApplicationPort } from '../configuration/LocalImportApplicationService';
-import { registerHandler } from '../util/ipcGuard';
+import { registerHandler, type IpcArgumentsValidator } from '../util/ipcGuard';
+
+const validateImportPackage: IpcArgumentsValidator = ([args]) => {
+  if (args === undefined) return undefined;
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return '本地包导入参数必须是对象';
+  const value = args as Record<string, unknown>;
+  if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 256)) return '包名称无效';
+  if (value.root !== undefined && (typeof value.root !== 'string' || value.root.length > 4096)) return '包目录无效';
+  return undefined;
+};
+const validateImportLive: IpcArgumentsValidator = ([args]) => {
+  if (args === undefined) return undefined;
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return '直播文件导入参数必须是对象';
+  const value = args as Record<string, unknown>;
+  if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 256)) return '线路名称无效';
+  if (value.path !== undefined && (typeof value.path !== 'string' || value.path.length > 4096)) return '直播文件路径无效';
+  return undefined;
+};
 
 export interface LocalImportDialogPort {
   showOpenDialog(owner: BrowserWindow | null, options: OpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }>;
@@ -36,7 +53,7 @@ export function registerLocalImportIpc(ports: LocalImportIpcPorts, logger: Logge
       root = picked.filePaths[0];
     }
     return ports.application.importPackage(root, args?.name);
-  }, logger);
+  }, logger, validateImportPackage);
 
   registerHandler(IPC.CFG_IMPORT_LIVE_LOCAL, async (event, args?: { name?: string; path?: string }) => {
     let path = String(args?.path || '').trim();
@@ -49,5 +66,5 @@ export function registerLocalImportIpc(ports: LocalImportIpcPorts, logger: Logge
       path = picked.filePaths[0];
     }
     return ports.application.importLiveFile(path, args?.name);
-  }, logger);
+  }, logger, validateImportLive);
 }

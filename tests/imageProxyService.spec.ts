@@ -13,11 +13,11 @@ function responseSink() {
   } as unknown as ServerResponse & { writeHead: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn> };
 }
 
-function upstream(statusCode: number, contentType: string, body = 'image-bytes'): ImageProxyResponse {
+function upstream(statusCode: number, contentType: string, body = 'image-bytes', extraHeaders: Record<string, string> = {}): ImageProxyResponse {
   const bytes = Buffer.from(body);
   return {
     statusCode,
-    headers: { 'content-type': contentType },
+    headers: { 'content-type': contentType, ...extraHeaders },
     body: {
       arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
       dump: vi.fn(async () => undefined),
@@ -98,5 +98,21 @@ describe('ImageProxyService', () => {
     // Should stop on the first 404, instead of sequentially trying custom ref, origin ref, and empty ref
     expect(request).toHaveBeenCalledTimes(1);
     expect(sink.writeHead).toHaveBeenCalledWith(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  });
+
+  it('follows HTTP redirects (301/302) and serves the redirected image', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(upstream(301, 'text/html', '', { location: 'https://cdn.example/redirected.jpg' }))
+      .mockResolvedValueOnce(upstream(200, 'image/png', 'redirected-bytes'));
+    const service = new ImageProxyService(makePorts(request));
+    const sink = responseSink();
+
+    await service.handle(new URL('http://127.0.0.1:9978/img?u=http%3A%2F%2Fcdn.example%2Finitial.jpg'), sink);
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0][0]).toBe('http://cdn.example/initial.jpg');
+    expect(request.mock.calls[1][0]).toBe('https://cdn.example/redirected.jpg');
+    expect(sink.writeHead).toHaveBeenCalledWith(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+    expect(sink.end).toHaveBeenCalledWith(Buffer.from('redirected-bytes'));
   });
 });

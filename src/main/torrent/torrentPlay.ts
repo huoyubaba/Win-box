@@ -27,6 +27,7 @@ import {
   BT_HEAD_GATE_BYTES,
   type TorrentFile,
 } from '../../engine/torrent/magnet';
+import { TorrentSlidingWindow } from '../../engine/torrent/TorrentSlidingWindow';
 import { Aria2Sidecar } from './Aria2Sidecar';
 import { detectPlayers, launchPlayer, resolvePlayer } from './externalPlayer';
 import { normalizePlayerExecutablePath } from '../../shared/player';
@@ -68,6 +69,8 @@ interface BtSession {
   lastAccess: number;
   /** 已下完（置位后 /bt 不再做 piece 门控） */
   complete: boolean;
+  /** 播放头滑动窗口调度器（WebTorrent 流式调度模型） */
+  slidingWindow?: TorrentSlidingWindow;
 }
 
 export type BtPlayOutcome =
@@ -96,6 +99,14 @@ export class TorrentPlay {
     if (!s || s.fileIndex !== fileIndex) return null;
     s.lastAccess = Date.now();
     return { absPath: s.absPath, length: s.fileLength, fileOffset: s.fileOffset, pieceLength: s.pieceLength };
+  }
+
+  /** 收到播放器 Range 拖拽 Seek 时更新滑动窗口播放头 */
+  notifySeek(infoHash: string, fileIndex: number, byteOffset: number): void {
+    const s = this.sessions.get(infoHash);
+    if (!s || s.fileIndex !== fileIndex) return;
+    s.lastAccess = Date.now();
+    s.slidingWindow?.updatePlayhead(byteOffset);
   }
 
   /**
@@ -216,6 +227,12 @@ export class TorrentPlay {
         files,
         lastAccess: Date.now(),
         complete: pick.length === 0,
+        slidingWindow: new TorrentSlidingWindow({
+          fileOffset: pick.offset,
+          fileLength: pick.length,
+          pieceLength: num(st.pieceLength) || 1024 * 1024,
+          totalPieces: Math.max(1, Math.ceil(num(st.totalLength) / (num(st.pieceLength) || 1024 * 1024))),
+        }),
       };
       this.sessions.set(info.infoHash, session);
       this.logger.i(

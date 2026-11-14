@@ -31,8 +31,10 @@ interface CachedImage {
   expiresAt: number;
 }
 
-const MAX_CACHE_ENTRIES = 150;
+const MAX_CACHE_ENTRIES = 200;
 const CACHE_TTL_MS = 6 * 3600 * 1000; // 6 hours in-memory LRU
+const MAX_REDIRECTS = 5;
+const PROXY_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 WinBox/1.29';
 
 /** Owns external image fetching, anti-hotlink retries and response validation for `/img`. */
 export class ImageProxyService {
@@ -75,41 +77,77 @@ export class ImageProxyService {
 
     for (const currentReferer of referers) {
       if (definitiveNotFound || signal.aborted || response.destroyed) break;
-      for (const dispatcher of dispatchers) {
+      for (const initialDispatcher of dispatchers) {
         if (signal.aborted || response.destroyed) break;
-        try {
-          const headers: Record<string, string> = { accept: 'image/*', 'User-Agent': 'Mozilla/5.0 Win-Box/0.86' };
-          if (currentReferer) headers.Referer = currentReferer;
-          const upstream = await this.ports.request(target, {
-            method: 'GET',
-            headers,
-            headersTimeout: 12000,
-            bodyTimeout: 20000,
-            signal,
-            dispatcher,
-          });
-          const contentType = String(upstream.headers['content-type'] || '');
-          const okStatus = upstream.statusCode === 200 || upstream.statusCode === 206;
-          const looksImage = /^image\//i.test(contentType) || (/octet-stream/i.test(contentType) && okStatus);
-          if (okStatus && looksImage) {
-            const body = Buffer.from(await upstream.body.arrayBuffer());
-            const finalType = /^image\//i.test(contentType) ? contentType : 'image/jpeg';
-            this.setCache(target, body, finalType);
-            response.writeHead(200, {
-              'Content-Type': finalType,
-              'Cache-Control': 'public, max-age=86400',
+        let currentTarget = target;
+        let currentDispatcher = initialDispatcher;
+        let redirectCount = 0;
+
+        while (redirectCount <= MAX_REDIRECTS) {
+          if (signal.aborted || response.destroyed) break;
+          try {
+            const headers: Record<string, string> = { accept: 'image/*', 'User-Agent': PROXY_USER_AGENT };
+            if (currentReferer) headers.Referer = currentReferer;
+            const upstream = await this.ports.request(currentTarget, {
+              method: 'GET',
+              headers,
+              headersTimeout: 12000,
+              bodyTimeout: 20000,
+              signal,
+              dispatcher: currentDispatcher,
             });
-            response.end(body);
-            return;
+
+            // Follow HTTP redirects (301, 302, 303, 307, 308)
+            if ([301, 302, 303, 307, 308].includes(upstream.statusCode)) {
+              await upstream.body.dump().catch(() => undefined);
+              const location = String(upstream.headers.location || '').trim();
+              if (location && redirectCount < MAX_REDIRECTS) {
+                try {
+                  const resolved = new URL(location, currentTarget).href;
+                  if (/^https?:\/\//i.test(resolved) && resolved !== currentTarget) {
+                    currentTarget = resolved;
+                    const domestic = /^https?:\/\/[^/]+\.doubanio\.com(?::\d+)?\//i.test(currentTarget);
+                    const newDispatchers = this.ports.dispatchers(currentTarget, domestic);
+                    currentDispatcher = newDispatchers[0] || currentDispatcher;
+                    redirectCount++;
+                    continue;
+                  }
+                } catch {
+                  break;
+                }
+              }
+              break;
+            }
+
+            const contentType = String(upstream.headers['content-type'] || '');
+            const okStatus = upstream.statusCode === 200 || upstream.statusCode === 206;
+            if (okStatus) {
+              const body = Buffer.from(await upstream.body.arrayBuffer());
+              const detectedType = detectImageType(body, contentType, currentTarget);
+              if (detectedType) {
+                this.setCache(target, body, detectedType);
+                if (currentTarget !== target) {
+                  this.setCache(currentTarget, body, detectedType);
+                }
+                response.writeHead(200, {
+                  'Content-Type': detectedType,
+                  'Cache-Control': 'public, max-age=86400',
+                });
+                response.end(body);
+                return;
+              }
+            }
+            if (upstream.statusCode === 404 || upstream.statusCode === 410) {
+              definitiveNotFound = true;
+            }
+            await upstream.body.dump().catch(() => undefined);
+            break;
+          } catch {
+            // Try next channel or referer.
+            break;
           }
-          if (upstream.statusCode === 404 || upstream.statusCode === 410) {
-            definitiveNotFound = true;
-          }
-          await upstream.body.dump().catch(() => undefined);
-          if (definitiveNotFound) break;
-        } catch {
-          // Try the next Referer or outbound DNS/proxy channel.
         }
+        if (definitiveNotFound) break;
       }
     }
     if (response.destroyed) return;
@@ -124,4 +162,17 @@ export class ImageProxyService {
     }
     this.memoryCache.set(key, { body, contentType, expiresAt: Date.now() + CACHE_TTL_MS });
   }
+}
+
+function detectImageType(body: Buffer, headerType: string, _urlStr: string): string | null {
+  if (/^(text\/|application\/json)/i.test(headerType)) return null;
+  if (/^image\//i.test(headerType)) return headerType;
+  // Inspect magic bytes for common image formats
+  if (body.length >= 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) return 'image/jpeg';
+  if (body.length >= 8 && body[0] === 0x89 && body[1] === 0x50 && body[2] === 0x4e && body[3] === 0x47) return 'image/png';
+  if (body.length >= 4 && body[0] === 0x47 && body[1] === 0x49 && body[2] === 0x46) return 'image/gif';
+  if (body.length >= 12 && body.subarray(0, 4).toString() === 'RIFF' && body.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (body.length >= 8 && body.subarray(4, 8).toString() === 'ftyp') return 'image/avif';
+  if (/octet-stream/i.test(headerType) && body.length > 0) return 'image/jpeg';
+  return null;
 }
